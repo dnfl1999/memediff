@@ -1,0 +1,79 @@
+name: Public growth observation
+on:
+  schedule:
+    - cron: '11 8 * * *'
+    - cron: '29 8 * * 1'
+  workflow_dispatch:
+    inputs:
+      period:
+        description: Read public sources or summarize daily observations
+        type: choice
+        options: [daily, weekly]
+        default: daily
+
+permissions: {}
+concurrency:
+  group: memediff-public-growth
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    if: >-
+      github.repository == 'dnfl1999/memediff' && github.ref == 'refs/heads/main' &&
+      (github.event.schedule == '11 8 * * *' || (github.event_name == 'workflow_dispatch' && inputs.period == 'daily'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Observe public sources
+        run: node scripts/growth-observation.mjs daily qa-results/growth/observation.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-growth-observation
+          path: qa-results/growth/observation.json
+          if-no-files-found: error
+          retention-days: 14
+
+  weekly:
+    if: >-
+      github.repository == 'dnfl1999/memediff' && github.ref == 'refs/heads/main' &&
+      (github.event.schedule == '29 8 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.period == 'weekly'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read observations recorded by the daily job
+        run: |
+          mkdir -p qa-results/growth-history
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name=public-growth-observation -f per_page=14 \
+            --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main") | .workflow_run.id' \
+            > "$RUNNER_TEMP/memediff-observation-runs"
+          while IFS= read -r run; do
+            [[ "$run" =~ ^[0-9]+$ ]] || continue
+            if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --name public-growth-observation --dir "qa-results/growth-history/$run"; then
+              echo "::warning::Daily observation $run could not be downloaded."
+            fi
+          done < "$RUNNER_TEMP/memediff-observation-runs"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Summarize the last seven days of available observations
+        run: node scripts/growth-observation.mjs weekly qa-results/growth-history
