@@ -1,4 +1,4 @@
-import { test, expect, mockGitHub, trackIsolation } from './helpers.js';
+import { test, expect, mockGitHub, openAdvanced, trackIsolation } from './helpers.js';
 
 test('first screen offers direct analysis and recorded samples open without requests', async ({ page }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
@@ -12,6 +12,10 @@ test('first screen offers direct analysis and recorded samples open without requ
   await expect(page.locator('#advanced')).not.toHaveAttribute('open');
   await expect(page.locator('#saved-tools')).not.toHaveAttribute('open');
   await expect(page.getByRole('link', { name: 'Give feedback' })).toHaveAttribute('href', 'https://github.com/dnfl1999/memediff/issues/new?template=feedback.md');
+  await openAdvanced(page);
+  const token = page.locator('#token');
+  await token.fill('11111111111111111111111111111111');
+  await page.locator('#advanced > summary').click();
   const check = await trackIsolation(page);
   await page.context().setOffline(true);
   await hero.getByRole('link', { name: 'Try Sample Report' }).press('Enter');
@@ -32,6 +36,7 @@ test('first screen offers direct analysis and recorded samples open without requ
   await sampleLinks.first().press('Enter');
   await expect(page).toHaveURL(/#samples$/);
   await expect(repoInput).toHaveValue('vitejs/vite');
+  await expect(token).toHaveValue('');
   await expect(repoInput).toBeFocused();
   await expect(page.locator('#repo-share-prefill')).toContainText('Sample repository loaded.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
