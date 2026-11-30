@@ -32,6 +32,8 @@ The interface is English, dates use UTC, and numbers use English (US) formatting
 
 **Analyze GitHub** and **Live GitHub Demo** query GitHub directly. **Try Sample Report** opens recorded results for Vite, Hello-World, and MemeDiff without a live query. Sample times and coverage appear alongside each result. The original CA lookup remains available in **Solana Token Analyzer**.
 
+Each sample links to a case study with the observation window, collection coverage, original evidence, and PNG and JSON downloads. Open the repository from the case to prefill a fresh analysis.
+
 ## v2.5 — Saved Files Comparison Viewer
 
 Under **Saved Reports**, choose **Open Saved Files Comparison**, then open a version 1 Saved Files Comparison JSON up to 8 MiB. The browser reconstructs both sources from the saved observations and recalculates UTC intervals, gaps, counts, classifications and conflicts before displaying them. Review file-specific periods and source links, then filter or page through the SHA and release records.

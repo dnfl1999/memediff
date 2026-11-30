@@ -366,7 +366,8 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .sample-card .sample-detail { margin: 4px 0 16px; }
 .sample-card .actions { margin-top: auto; }
 .sample-card .actions a { min-height: 38px; padding: 7px 10px; }
-.sample-source { margin-top: 12px; font-size: 13px; }
+.sample-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; }
+.sample-source { padding-block: 5px; font-size: 13px; }
 .how-to ol { margin-bottom: 0; padding-left: 22px; }
 .how-to li { padding-left: 2px; padding-right: 12px; }
 .how-to li::marker { color: var(--lime); font-weight: 700; }
@@ -389,4 +390,38 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
   .hero-input { flex-wrap: wrap; }
   .hero-input input, .hero-input .primary { flex-basis: 100%; }
   .sample-reports, .how-to { margin: 26px 0; }
+}
+
+.case-page { max-width: 940px; padding-block: 32px 56px; }
+.case-page h1 {
+  margin: 12px 0;
+  font-size: clamp(32px, 6.2vw, 56px);
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.case-page > section { margin-top: 28px; }
+.case-page > p, .case-page section > p, .case-page figcaption { color: var(--muted); }
+.case-page time { display: inline-block; }
+.case-page .case-back, .case-evidence a {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.case-page .case-back { display: inline-block; padding: 7px 0; }
+.case-page .case-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.case-page .case-actions .primary { width: auto; }
+.case-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 24px 0; }
+.case-facts > div { padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.case-facts dt { color: var(--muted); font-size: 13px; }
+.case-facts dd { margin: 4px 0 0; color: var(--lime); font: 24px/1.25 var(--mono); }
+.case-evidence ul { padding-inline-start: 20px; }
+.case-evidence li { margin-block: 8px; }
+.case-preview { margin: 20px 0 0; }
+.case-preview img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+.case-preview figcaption { margin-top: 8px; font-size: 13px; }
+@media (max-width: 500px) {
+  .case-page { padding-block: 20px 36px; }
+  .case-facts { grid-template-columns: 1fr; gap: 8px; }
+  .case-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .case-facts dd { margin: 0; font-size: 20px; }
 }

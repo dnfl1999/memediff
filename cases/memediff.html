@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>MemeDiff GitHub activity across two 15-day windows</title>
+  <meta name="description" content="Compare MemeDiff’s observed GitHub activity in two consecutive UTC windows with 6 and 49 commits, measured from the same archived report.">
+  <link rel="canonical" href="https://dnfl1999.github.io/memediff/cases/memediff.html">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <main class="case-page">
+    <a class="case-back" href="../#samples">All sample reports</a>
+    <h1>MemeDiff’s GitHub activity across two windows</h1>
+    <p>Recorded for <strong>dnfl1999/memediff</strong> on its default branch, <code>main</code>, from
+      <time datetime="2026-10-27T06:38:28.639Z">Oct 27, 2026 at 06:38:28.639 UTC</time> to
+      <time datetime="2026-11-26T06:38:28.639Z">Nov 26, 2026 at 06:38:28.639 UTC</time>.</p>
+    <dl class="case-facts">
+      <div><dt>First 15 days</dt><dd>6 commits</dd></div>
+      <div><dt>Second 15 days</dt><dd>49 commits</dd></div>
+      <div><dt>Total observed commits</dt><dd>55</dd></div>
+    </dl>
+    <section aria-labelledby="coverage">
+      <h2 id="coverage">Comparing equal UTC periods</h2>
+      <p>The boundary is <time datetime="2026-11-11T06:38:28.639Z">Nov 11, 2026 at 06:38:28.639 UTC</time> and belongs to the second period. Dividing each count by 15 gives 0.40 and 3.27 observed commits per day. Both collections finished for the full window and yielded zero public releases. Use the commit links to see what changed.</p>
+    </section>
+    <section class="case-evidence" aria-labelledby="evidence">
+      <h2 id="evidence">GitHub evidence</h2>
+      <ul>
+        <li><a href="https://github.com/dnfl1999/memediff">Source repository</a></li>
+        <li><a href="https://github.com/dnfl1999/memediff/commit/7d196bf6f514ab4f583e16d64af8ee0c848799da">Observed commit 7d196bf</a></li>
+        <li><a href="https://api.github.com/repos/dnfl1999/memediff/commits?sha=main&amp;since=2026-10-27T06%3A38%3A28Z&amp;until=2026-11-26T06%3A38%3A29Z&amp;per_page=100&amp;page=1">Commit API request for the recorded dates</a></li>
+      </ul>
+    </section>
+    <div class="case-actions">
+      <a class="button primary" href="../?repo=dnfl1999%2Fmemediff">Open MemeDiff repository in MemeDiff</a>
+      <a class="button" href="../assets/examples/dnfl1999-memediff.json" download>Download JSON</a>
+      <a class="button" href="../assets/examples/dnfl1999-memediff.png" download>Download PNG</a>
+    </div>
+    <figure class="case-preview">
+      <img src="../assets/examples/dnfl1999-memediff.png" width="1400" height="1020" alt="MemeDiff development receipt with 55 observed commits in the full 30-day window.">
+      <figcaption>The archived JSON includes commit timestamps for reproducing the two 15-day counts.</figcaption>
+    </figure>
+  </main>
+</body>
+</html>

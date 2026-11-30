@@ -37,3 +37,25 @@ test('recorded MemeDiff comparison uses two contiguous 15-day intervals within i
   const first = report.commits.filter(row => Date.parse(row.date) < midpoint).length;
   assert.deepEqual([first, report.commits.length - first], [6, 49]);
 });
+
+test('indexable case studies point to the archived periods and original sample files', () => {
+  const homepage = read('index.html').toString();
+  const sitemap = read('sitemap.xml').toString();
+  const caseNames = {
+    'vitejs-vite': 'vite',
+    'octocat-hello-world': 'hello-world',
+    'dnfl1999-memediff': 'memediff'
+  };
+  for (const [name, repo] of samples) {
+    const report = JSON.parse(read(`assets/examples/${name}.json`));
+    const path = `cases/${caseNames[name]}.html`;
+    const html = read(path).toString();
+    const url = `https://dnfl1999.github.io/memediff/${path}`;
+    assert.ok(homepage.includes(`href="./${path}"`));
+    assert.ok(sitemap.includes(`<loc>${url}</loc>`));
+    assert.ok(html.includes(`rel="canonical" href="${url}"`));
+    assert.ok(html.includes(`href="../?repo=${encodeURIComponent(repo)}"`));
+    for (const time of [report.since, report.fetchedAt]) assert.ok(html.includes(`datetime="${time}"`));
+    for (const type of ['json', 'png']) assert.ok(html.includes(`href="../assets/examples/${name}.${type}"`));
+  }
+});

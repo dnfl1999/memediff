@@ -6,4 +6,5 @@ await writeFile('dist/index.html', (await readFile('index.html', 'utf8')).replac
 await cp('src', 'dist/src', { recursive: true });
 await cp('data', 'dist/data', { recursive: true });
 await cp('assets', 'dist/assets', { recursive: true });
+await cp('cases', 'dist/cases', { recursive: true });
 console.log('Built static site: dist/');
