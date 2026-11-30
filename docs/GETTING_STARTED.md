@@ -20,6 +20,8 @@ Open **Solana Token Analyzer**, paste a full Solana CA, and select **Analyze Tok
 
 Choose **7 days** or **30 days**. Review warnings before interpreting counts; **+** marks incomplete collection. Follow original evidence links. Select **Save baseline**, then analyze the same CA/repository/branch combination later to compare observed SHA values. Comparisons remain 30-day even on a 7-day card. **Clear this project baseline** removes only that local baseline.
 
+Open **Original API evidence and collection scope** to see how many commit and release pages were collected and whether their last pages showed a next-page link. Fresh JSON reports include the same details under `methodology`.
+
 Select **PNG Receipt** and **JSON** after GitHub analysis succeeds. JSON retains schema 1 and all collected development evidence; it does not include the separate market panel. PNG links are printed text, not clickable. No repository match means no development receipt, not zero development. [Historical real example](examples/README.md) remains unchanged and is not current market data.
 
 The daily commit rate divides observed commits by the elapsed UTC duration. **Compare Two Periods** shows both durations and the change in daily rate, including selections that overlap or have different lengths. Incomplete collection or a zero-length observation makes the rate unknown. The chart marks days with unknown activity when no records were collected in an incomplete window.

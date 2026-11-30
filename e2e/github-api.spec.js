@@ -12,6 +12,10 @@ test('repeated direct analysis reuses metadata but fetches a new observation', a
   expect(paths.filter(path => path.endsWith('/releases'))).toHaveLength(2);
   await expect(page.locator('#warnings')).toContainText('Repository metadata was reused');
   await expect(page.locator('#metrics .metric').first().locator('strong')).toHaveText('4');
+  await page.getByText('Original API evidence and collection scope', { exact: true }).click();
+  await expect(page.locator('#coverage')).toBeVisible();
+  await expect(page.locator('#coverage')).toContainText('Collected 1 commit page.');
+  await expect(page.locator('#coverage')).toContainText('Collected 1 release page.');
 });
 
 test('a confirmed zero quota offers samples and an exact UTC retry time without more requests', async ({page}) => {

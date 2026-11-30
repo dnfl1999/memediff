@@ -54,7 +54,7 @@ MemeDiff의 사전 출시 대시보드에서 예약 시각, 해당 출시 링크
 11월 27일 18시 07분 KST에 외부 작성자가 다음 기술 의견을 남겼습니다. [기술 의견 원문](https://github.com/orgs/community/discussions/214158#discussioncomment-19946163)
 
 - **기간 비교**에서 일·주당 활동률과 원시 건수를 함께 제시하고, 주간 통계 API의 집계값은 추세 확인에 활용하자는 제안입니다. [GitHub 저장소 통계 API](https://docs.github.com/en/rest/metrics/statistics#get-the-last-year-of-commit-activity)
-- **부분 수집**에서는 가져온 페이지 수와 다음 페이지 유무를 보고서와 JSON에 남기고, 어떤 커밋 날짜를 기준으로 삼는지 표시하자는 제안입니다. 현재 v2.6.0은 기본 브랜치의 커미터 시각을 사용하고 불완전 수집 상태와 경고를 내보냅니다. [수집 코드](../src/github.js) · [JSON 내보내기](../src/app.js)
+- **부분 수집**에서는 가져온 페이지 수와 다음 페이지 유무를 보고서와 JSON에 남기고, 어떤 커밋 날짜를 기준으로 삼는지 표시하자는 제안입니다. 공개 v2.6.0은 기본 브랜치의 커미터 시각과 불완전 수집 상태를 표시합니다. 로컬 개발본은 받은 페이지 수와 마지막 응답에서 관측한 다음 페이지 링크 상태를 보고서와 JSON에 표시하며, 운영 반영은 배포 검증 대기입니다. [수집 코드](../src/github.js) · [수집 범위 읽기](GETTING_STARTED.md#compare-and-share-development-observations)
 - **API 호출**에서는 요청당 100건, 캐시와 ETag, 남은 요청 수와 재개 시각 안내, 선택적 인증을 제안했습니다. 현재 코드에 요청당 100건과 제한 헤더 확인이 있습니다. GitHub가 문서화한 `304`의 기본 한도 제외 조건에는 `Authorization` 헤더가 포함됩니다. [수집 코드](../src/github.js) · [GitHub 조건부 요청 안내](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)
 
 #### 외부 댓글 답글

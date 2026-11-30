@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { parseRepo, parseToken, summarize, inWindow, compareSnapshots, safeLink, DAY } from '../src/core.js';
 import { fetchReport } from '../src/github.js';
+import { parseImport } from '../src/import.js';
 const now = Date.parse('2026-11-11T12:00:00Z');
 test('repository normalization', () => { for(const v of ['OpenAI/Codex','https://github.com/OpenAI/Codex/','https://github.com/OpenAI/Codex.git','HTTPS://GitHub.com/OpenAI/Codex']) assert.equal(parseRepo(v),'openai/codex'); });
 test('reject paths, credentials, deceptive hosts and script injection', () => { for(const v of ['https://github.com.evil/a/b','http://github.com/a/b','https://x@github.com/a/b','a/b/tree/main','a/..','a/<script>','https://github.com/a/b?q=x','https://github.com/a/b#x','a/%2e']) assert.throws(()=>parseRepo(v)); });
@@ -23,7 +24,26 @@ test('evidence links reject unsafe schemes and hosts',()=>{ for(const s of ['jav
 const response=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers});
 const info={full_name:'A/B',default_branch:'main',private:false};
 const commit={sha:'a'.repeat(40),commit:{committer:{date:new Date(now).toISOString()},author:{email:'private@example.com'},message:'<img src=x onerror=alert(1)>\nbody'},author:{login:'dev'}};
-test('real API adapter paginates, removes private email, records evidence',async()=>{ let calls=0; const r=await fetchReport('a/b','',{now,fetcher:async url=>{calls++; if(!url.includes('?'))return response(info); if(url.includes('/releases'))return response([]); return new URL(url).searchParams.get('page') === '1'?response([commit],200,{link:'<https://api.github.com/next>; rel="next"'}):response([]); }}); assert.equal(calls,4); assert.equal(r.metrics[30].commits,1); assert.ok(r.coverage.commits); assert.equal(r.evidence.length,4); assert.ok(!JSON.stringify(r).includes('private@example.com')); });
+test('real API adapter paginates, removes private email and preserves scope in an importable report', async () => {
+  let calls = 0;
+  const r = await fetchReport('a/b', '', { now, fetcher: async url => {
+    calls++;
+    if (!url.includes('?')) return response(info);
+    if (url.includes('/releases')) return response([]);
+    return new URL(url).searchParams.get('page') === '1'
+      ? response([commit], 200, { link: '<https://api.github.com/next>; rel="next"' })
+      : response([]);
+  } });
+  assert.equal(calls, 4);
+  assert.equal(r.metrics[30].commits, 1);
+  assert.ok(r.coverage.commits);
+  assert.equal(r.evidence.length, 4);
+  const saved = JSON.stringify(r);
+  assert.doesNotMatch(saved, /private@example\.com/);
+  assert.match(r.methodology, /Collected 2 commit pages\. The last collected commit page had no observed next-page link/);
+  assert.match(r.methodology, /Collected 1 release page\./);
+  assert.equal(parseImport(saved, r).methodology, r.methodology);
+});
 test('404 fails without fabricating a report',async()=>{await assert.rejects(fetchReport('a/b','',{fetcher:async()=>response({},404)}),/404/);});
 test('renamed repositories collect from the canonical path without changing schema 1 exports', async () => {
   const paths = [];
@@ -39,8 +59,39 @@ test('renamed repositories collect from the canonical path without changing sche
 });
 test('rate limit includes recovery information',async()=>{await assert.rejects(fetchReport('a/b','',{fetcher:async()=>response({},429,{'retry-after':'60'})}),/60/);});
 test('partial failure is explicitly incomplete rather than zero activity',async()=>{const r=await fetchReport('a/b','',{now,fetcher:async url=>url.endsWith('/a/b')?response(info):response({},500)}); assert.equal(r.coverage.commits,false); assert.equal(r.coverage.releases,false); assert.ok(r.warnings.length);});
-test('pagination cap never claims full collection',async()=>{const r=await fetchReport('a/b','',{now,fetcher:async url=>url.endsWith('/a/b')?response(info):url.includes('releases')?response([]):response([commit],200,{link:'<https://api.github.com/next>; rel="next"'})}); assert.equal(r.coverage.commits,false); assert.equal(r.commits.length,1);});
-test('empty repository 409 is valid empty activity',async()=>{const r=await fetchReport('a/b','',{now,fetcher:async url=>url.endsWith('/a/b')?response(info):url.includes('commits')?response({message:'Git Repository is empty.'},409):response([])}); assert.equal(r.metrics[30].commits,0); assert.ok(r.coverage.commits);});
+test('pagination cap never claims full collection', async () => {
+  const r = await fetchReport('a/b', '', { now, fetcher: async url =>
+    url.endsWith('/a/b') ? response(info) : url.includes('/releases') ? response([]) :
+      response([commit], 200, { link: '<https://api.github.com/next>; rel="next"' })
+  });
+  assert.equal(r.coverage.commits, false);
+  assert.equal(r.commits.length, 1);
+  assert.match(r.methodology, /Collected 10 commit pages\. The last collected commit page included a next-page link/);
+});
+test('empty repository 409 is valid empty activity without a collected page', async () => {
+  const r = await fetchReport('a/b', '', { now, fetcher: async url =>
+    url.endsWith('/a/b') ? response(info) : url.includes('/commits') ? response({ message: 'Git Repository is empty.' }, 409) : response([])
+  });
+  assert.equal(r.metrics[30].commits, 0);
+  assert.ok(r.coverage.commits);
+  assert.match(r.methodology, /Collected 0 commit pages\. Next-page link unknown/);
+});
+test('a paused collection reports pagination from the last successfully collected page', async () => {
+  const requests = [];
+  const r = await fetchReport('a/b', '', { now, fetcher: async input => {
+    const url = new URL(input);
+    const page = url.searchParams.get('page');
+    requests.push(url.pathname);
+    if (url.pathname === '/repos/a/b') return response(info);
+    assert.equal(url.pathname, '/repos/a/b/commits');
+    return page === '1' ? response([commit], 200, { link: '<https://api.github.com/next>; rel="next"' }) : response({}, 429);
+  } });
+  assert.equal(r.coverage.commits, false);
+  assert.equal(r.coverage.releases, false);
+  assert.deepEqual(requests, ['/repos/a/b', '/repos/a/b/commits', '/repos/a/b/commits']);
+  assert.match(r.methodology, /Collected 1 commit page\. The last collected commit page included a next-page link/);
+  assert.match(r.methodology, /Collected 0 release pages\. Next-page link unknown/);
+});
 test('release window filters drafts, future and old releases',async()=>{const releases=[{id:1,published_at:new Date(now).toISOString(),name:'v1',html_url:'https://github.com/a/b/releases/tag/v1'},{id:2,draft:true,published_at:new Date(now).toISOString()},{id:3,published_at:new Date(now+DAY).toISOString()},{id:4,published_at:new Date(now-31*DAY).toISOString()}]; const r=await fetchReport('a/b','',{now,fetcher:async url=>url.endsWith('/a/b')?response(info):response(url.includes('releases')?releases:[])}); assert.equal(r.releases.length,1);});
 test('abort is not converted to a partial successful report',async()=>{const controller=new AbortController();controller.abort(); await assert.rejects(fetchReport('a/b','',{signal:controller.signal,fetcher:async()=>{throw new Error('abort')}}),/45/);});
 
@@ -137,6 +188,7 @@ for (const [name, message, status, expectedCalls, complete, headers, recover] of
     assert.equal(snapshot.commits.length, complete ? 1 : 0);
     assert.equal(snapshot.evidence.filter(url => url.includes('/commits')).length, 1);
     assert.ok(snapshot.warnings.some(w => w.includes(String(status))));
+    assert.match(snapshot.methodology, recover ? /Collected 1 commit page\./ : /Collected 0 commit pages\./);
   });
 }
 
