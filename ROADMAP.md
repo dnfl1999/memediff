@@ -4,6 +4,12 @@ The software remains a free static, open-source GitHub activity research tool. T
 
 2026-11-11 maintenance update: improved the existing PNG export as an English Development Receipt and added English quick-start help. No duplicate export service was built. Next priority is real-user feedback and stable operation, not adding token-related features. See the [product comparison and operations snapshot](docs/OPERATIONS_UPDATE.md).
 
+## Current priority — External users after v2.6
+
+- Observe five external users opening samples, running a public repository, checking source evidence and downloading a report.
+- Launch v2.6.0 on Product Hunt, collect organic feedback, and compare the 24 hours before and after the actual launch. Track search ownership verification and free discovery channels in the [user acquisition project](docs/USER_ACQUISITION.md).
+- Use observed issues to prioritize analysis changes. Keep operating incidents in the existing Index Health Monitor and operations issue.
+
 ## v2.6 — First-use experience and user acquisition
 
 - Put direct GitHub analysis, a live GitHub demo and recorded samples on the home page. Keep Solana analysis and saved file tools available through their own entry points.
