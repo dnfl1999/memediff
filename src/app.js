@@ -1,5 +1,5 @@
 import { readImportFile, importedComparison, validateImport } from './import.js';
-import { formatDate, formatNumber } from './format.js';
+import { formatDate, formatNumber, formatObservedCount } from './format.js';
 import { drawReceipt } from './receipt.js';
 import { timelineRows, utcRange, windowSummary } from './timeline.js';
 import { parseRepo, parseToken, compareSnapshots, inWindow, DAY } from './core.js';
@@ -125,7 +125,18 @@ function render() {
   const activity = rollingActivity(report, days);
   const duration = activity ? observedDuration(activity.durationMs) : 'Unknown';
   $('activity-rate').textContent = `Daily commit rate ${dailyRateLabel(activity?.rate ?? null)} · Observed duration ${duration}`;
-  $('metrics').replaceChildren(...[['Commits', m.commits, report.coverage.commits, 'Default branch · committer date'], ['Releases', m.releases, report.coverage.releases, 'Public · published_at date'], ['Contributors', m.contributors, report.coverage.commits, `Linked accounts · ${formatNumber(m.unattributed)} unlinked-author commits`]].map(([name, count, complete, note]) => { const n = el('article', null, 'metric'); n.append(el('h3', name), el('strong', `${formatNumber(count)}${complete ? '' : '+'}`), el('p', `${complete ? '' : 'Incomplete observation · '}${note}`)); return n; }));
+  const metrics = [
+    ['Commits', m.commits, report.coverage.commits, 'Default branch · committer date'],
+    ['Releases', m.releases, report.coverage.releases, 'Public · published_at date'],
+    ['Contributors', m.contributors, report.coverage.commits, `Linked accounts · ${formatNumber(m.unattributed)} unlinked-author commits`]
+  ].map(([name, count, complete, note]) => {
+    const item = el('article', null, 'metric');
+    const countText = formatObservedCount(count, complete);
+    item.append(el('h3', name), el('strong', countText, countText === 'Unknown' ? 'metric-value-unknown' : null),
+      el('p', `${complete ? '' : 'Incomplete observation · '}${note}`));
+    return item;
+  });
+  $('metrics').replaceChildren(...metrics);
   const now = Date.parse(report.fetchedAt);
   const commits = report.commits.filter(c => inWindow(c.date, now, days)).sort((a,b) => Date.parse(b.date)-Date.parse(a.date));
   const releases = report.releases.filter(c => inWindow(c.date, now, days));

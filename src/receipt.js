@@ -1,5 +1,5 @@
 import { DAY, inWindow, safeLink } from './core.js';
-import { formatNumber } from './format.js';
+import { formatObservedCount } from './format.js';
 import { timelineRows, utcRange } from './timeline.js';
 import { canvasText, canvasLines } from './canvas-text.js';
 
@@ -15,9 +15,9 @@ export function receiptData(report, days, comparison) {
     repo: report.repo, observedAt: report.fetchedAt,
     windowStart: new Date(now - days * DAY).toISOString(), windowEnd: report.fetchedAt, days,
     branch: report.branch || '(none)', fork: report.fork, archived: report.archived,
-    counts: [formatNumber(m.commits) + (report.coverage.commits ? '' : '+'),
-      formatNumber(m.releases) + (report.coverage.releases ? '' : '+'),
-      formatNumber(m.contributors) + (report.coverage.commits ? '' : '+')],
+    counts: [formatObservedCount(m.commits, report.coverage.commits),
+      formatObservedCount(m.releases, report.coverage.releases),
+      formatObservedCount(m.contributors, report.coverage.commits)],
     complete: report.coverage.commits && report.coverage.releases,
     coverage: `Commits: ${report.coverage.commits ? 'complete' : 'INCOMPLETE'} | Releases: ${report.coverage.releases ? 'complete' : 'INCOMPLETE'} | Unlinked-author commits: ${m.unattributed}`,
     baseline: comparison ? `30-day baseline: ${comparison.previousAt}${comparison.baselineOrigin === 'imported-json' ? ' | IMPORTED / UNVERIFIED' : ''}` : '30-day baseline: not saved',
@@ -56,7 +56,7 @@ export function drawReceipt(ctx, report, days, comparison) {
     text(label, x + 20, 344, 20, muted, 360);
     text(r.counts[i], x + 20, 416, 58, green, 360);
   });
-  text(r.complete ? 'Collection complete within the documented scope' : 'PARTIAL OBSERVATION — counts marked + are lower bounds', 60, 490, 24, r.complete ? green : amber);
+  text(r.complete ? 'Collection complete within the documented scope' : 'PARTIAL OBSERVATION · Counts marked + are lower bounds', 60, 490, 24, r.complete ? green : amber);
   text(r.coverage, 60, 526, 21);
   text(r.baseline, 60, 568, 21, muted);
   text(r.changes, 60, 602, 21, muted);

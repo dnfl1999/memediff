@@ -93,10 +93,12 @@ test('network failure displays recovery message', async ({ page, diagnostics }) 
   await expect(page.locator('#status')).toContainText('network'); await expect(page.locator('#analyze')).toBeEnabled();
 });
 
-test('partial API failure is labeled incomplete, not zero activity', async ({ page, diagnostics }) => {
+test('partial API failure displays unknown counts where activity could not be confirmed', async ({ page, diagnostics }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
   diagnostics.expectedStatuses = [500]; await mockGitHub(page, { commitError: 500 }); await page.goto('./'); await analyze(page);
   await expect(page.locator('#warnings')).toContainText('Commit collection is incomplete');
-  await expect(page.locator('#metrics strong')).toHaveText(['0+', '2', '0+']);
+  await expect(page.locator('#metrics strong')).toHaveText(['Unknown', '2', 'Unknown']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('empty repository renders explicit empty states', async ({ page }) => {

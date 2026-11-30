@@ -18,7 +18,7 @@ Open **Solana Token Analyzer**, paste a full Solana CA, and select **Analyze Tok
 
 ## Compare and share development observations
 
-Choose **7 days** or **30 days**. Review warnings before interpreting counts; **+** marks incomplete collection. Follow original evidence links. Select **Save baseline**, then analyze the same CA/repository/branch combination later to compare observed SHA values. Comparisons remain 30-day even on a 7-day card. **Clear this project baseline** removes only that local baseline.
+Choose **7 days** or **30 days**. Check the collection warnings and follow original evidence links. A count marked **+** is a lower bound. **Unknown** means an incomplete collection could not confirm a count. Select **Save baseline**, then analyze the same CA/repository/branch combination later to compare observed SHA values. Comparisons remain 30-day even on a 7-day card. **Clear this project baseline** removes only that local baseline.
 
 Open **Original API evidence and collection scope** to see how many commit and release pages were collected and whether their last pages showed a next-page link. Fresh JSON reports include the same details under `methodology`.
 
