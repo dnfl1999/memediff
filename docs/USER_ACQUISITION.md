@@ -57,9 +57,9 @@ MemeDiff의 사전 출시 대시보드에서 예약 시각, 해당 출시 링크
 - **부분 수집**에서는 가져온 페이지 수와 다음 페이지 유무를 보고서와 JSON에 남기고, 어떤 커밋 날짜를 기준으로 삼는지 표시하자는 제안입니다. 현재 v2.6.0은 기본 브랜치의 커미터 시각을 사용하고 불완전 수집 상태와 경고를 내보냅니다. [수집 코드](../src/github.js) · [JSON 내보내기](../src/app.js)
 - **API 호출**에서는 요청당 100건, 캐시와 ETag, 남은 요청 수와 재개 시각 안내, 선택적 인증을 제안했습니다. 현재 코드에 요청당 100건과 제한 헤더 확인이 있습니다. GitHub가 문서화한 `304`의 기본 한도 제외 조건에는 `Authorization` 헤더가 포함됩니다. [수집 코드](../src/github.js) · [GitHub 조건부 요청 안내](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)
 
-#### 외부 댓글 답글 초안
+#### 외부 댓글 답글
 
-> Thanks for suggesting that we show observed counts alongside a rate and make partial collection easier to spot. If you have a minute, could you open the [recorded Vite sample](https://dnfl1999.github.io/memediff/#sample-vite) and tell me how you read the release count? I’d like to know which detail you’d look for before comparing it with another observation. A short reply here is enough.
+11월 30일 15시 45분 KST에 기존 기술 의견 아래에 Vite 샘플 확인을 요청하는 답글 1건을 게시했습니다. 작성자의 응답과 실제 이용 여부는 확인 대기입니다. [게시된 답글](https://github.com/community/community/discussions/214158#discussioncomment-20019270)
 
 이후 의견은 원문 링크, 시각, 요청 내용과 답변 상태를 함께 기록합니다. 외부 기술 의견과 실제 사용 후기의 출처를 확인해 중복을 제외합니다.
 
