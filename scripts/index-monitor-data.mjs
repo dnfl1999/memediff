@@ -28,28 +28,31 @@ export class MonitorReadError extends Error {
   }
 }
 
+export function githubReadStop(response) {
+  if ([401, 403, 429].includes(response.status) || (!response.ok && response.headers.has('retry-after'))) {
+    return `HTTP ${response.status}`;
+  }
+  return response.headers.get('x-ratelimit-remaining') === '0' ? 'GitHub API quota exhausted' : null;
+}
+
 export function monitorClient({ fetcher = fetch, token } = {}) {
-  let rateLimit;
-  return async function request(path, { method = 'GET', body, text = false, binary = false, label = 'GitHub API' } = {}) {
+  let stop;
+  return async function request(path, { method = 'GET', text = false, binary = false, label = 'GitHub API' } = {}) {
+    if (method !== 'GET') throw new MonitorReadError(label, 'read-only client');
     const isIndex = path === indexURL;
     if (!isIndex && (!path.startsWith('/') || path.startsWith('//'))) throw new MonitorReadError(label, 'invalid path');
-    if (!isIndex && rateLimit) throw new MonitorReadError(label, rateLimit);
+    if (!isIndex && stop) throw new MonitorReadError(label, stop);
     const headers = { Accept: 'application/vnd.github+json' };
     if (!isIndex && token) headers.Authorization = `Bearer ${token}`;
-    if (body) headers['Content-Type'] = 'application/json';
     let response;
     try {
       response = await fetcher(isIndex ? indexURL : api + path, { method, headers,
-        body: body ? JSON.stringify(body) : undefined, redirect: text || binary ? 'follow' : 'error', signal: AbortSignal.timeout(12000) });
+        redirect: text || binary ? 'follow' : 'error', signal: AbortSignal.timeout(12000) });
     } catch (error) {
       throw new MonitorReadError(label, error?.name === 'TimeoutError' ? 'timeout' : 'network error');
     }
-    if (!response.ok) {
-      const status = `HTTP ${response.status}`;
-      if (!isIndex && (response.status === 429 || (response.status === 403 &&
-          (response.headers.get('x-ratelimit-remaining') === '0' || response.headers.has('retry-after'))))) rateLimit = status;
-      throw new MonitorReadError(label, status);
-    }
+    if (!isIndex) stop = githubReadStop(response);
+    if (!response.ok) throw new MonitorReadError(label, `HTTP ${response.status}`);
     try { return binary ? await readArchiveBody(response) : text ? await response.text() : await response.json(); }
     catch { throw new MonitorReadError(label, 'invalid response'); }
   };

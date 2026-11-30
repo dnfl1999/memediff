@@ -1,5 +1,5 @@
 import { isGitBranch, parseRepo, parseToken, summarize, inWindow, utcMillis, DAY } from './core.js';
-import { githubQuota } from './github-quota.js';
+import { requestGitHub } from './github-quota.js';
 import { githubLogin, releaseSource } from './period-evidence.js';
 import { commitSource } from './sha-explorer.js';
 const API = 'https://api.github.com';
@@ -23,30 +23,22 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
   async function request(path, isCommitList = false, retrying = false) {
     if (limitError) throw limitError;
     const url = API + path;
-    if (!retrying) evidence.push(url);
-    let r;
-    try { r = await fetcher(url, { headers: { Accept: 'application/vnd.github+json' }, signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); }
-    catch (e) { if (signal?.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.'); throw new Error('Could not connect to GitHub. Check your network connection.'); }
-    const quota = githubQuota(r.headers);
-    if (quota.remaining !== null) remaining = String(quota.remaining);
-    if (quota.remaining === 0 && r.status !== 403 && r.status !== 429) {
-      markLimited('GitHub API request quota exhausted. ' + quota.guidance);
+    let result;
+    try {
+      result = await requestGitHub(fetcher, url, { signal, beforeRequest: () => { if (!retrying) evidence.push(url); } });
     }
+    catch (e) { if (signal?.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.'); throw new Error('Could not connect to GitHub. Check your network connection.'); }
+    const { response: r, quota, pause } = result;
+    if (quota && quota.remaining !== null) remaining = String(quota.remaining);
+    if (pause) markLimited(pause);
+    if (!r) throw limitError;
     if (!r.ok) {
-      if (r.status === 403 || r.status === 429) {
-        const prefix = 'GitHub API rate limit or access denied (' + r.status + '). ';
-        if (r.status === 429 || quota.remaining === 0 || quota.hasRetry) throw markLimited(prefix + quota.guidance);
-        const body = await r.json().catch(() => null);
-        if (/rate limit/i.test(body?.message ?? '')) throw markLimited(prefix + quota.guidance);
-        if (quota.remaining !== null) throw new Error('GitHub denied the request (403). Check repository visibility and API access.');
-        throw new Error(prefix + quota.guidance);
-      }
-      if (r.status === 401) throw new Error('GitHub requested authentication (401). Use a public repository.');
       if (r.status === 404) throw new Error('Public repository not found (404). Check the address and whether the repository is public.');
       if (r.status === 409 && isCommitList) {
         const body = await r.json().catch(() => null);
         if (/^Git Repository is empty\.?$/i.test(body?.message ?? '')) return { data: [], next: false };
       }
+      if (limitError) throw limitError;
       if (r.status === 422) {
         const body = await r.json().catch(() => null);
         if (isCommitList && isCommitProcessingTimeout(body?.message)) {

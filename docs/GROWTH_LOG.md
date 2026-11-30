@@ -74,8 +74,8 @@ node scripts/growth-observation.mjs weekly qa-results/growth-history
 
 ### 개발 검증 재개와 출시 확인
 
-- Windows 작업 `MemeDiff-Release-QA-20261202`를 한국 12월 2일 17시 15분, 베트남 15시 15분에 1회 등록했습니다. `Ready`, 다음 실행 시각, 실행 명령과 실행 디렉터리를 확인했습니다. 동일 Windows 계정이 로그인된 환경에서 개발 브랜치의 단위·빌드·PC·모바일 QA를 재실행하며, 결과 저장 대상은 `.local/memediff-release-qa-2026-12-02.md`입니다. 첫 실행 결과는 대기입니다. [Windows 작업 스케줄러](https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/register-scheduledtask?view=windowsserver2025-ps)
+- Windows 작업 `MemeDiff-Release-QA-20261202`는 한국 12월 2일 17시 15분, 베트남 15시 15분에 1회 실행합니다. 실행 동작을 계정 보호 규정을 먼저 확인하는 `scripts/maintenance-resume.mjs release`로 바꾸고 `Ready`와 다음 실행 시각을 확인했습니다. 로컬 단위·빌드·모의 브라우저 QA의 첫 결과는 대기 중입니다. [Windows 작업 스케줄러](https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/set-scheduledtask)
 - Product Hunt의 기존 일정 기록은 한국 12월 1일 17시, 베트남 15시입니다. 메이커 확인이 필요한 예약 재확인·공식 링크·배지, 최신 Umami 집계와 Hashnode 편집기 저장은 미확인입니다. Hashnode에서 사용할 Vite 원고는 준비했습니다. [출시 확인과 측정 양식](USER_ACQUISITION.md#출시-확인-및-측정) · [게시용 원고](acquisition/LAUNCH_KIT.md#hashnode-기술-글)
 - 다음 공개 점검에서는 실제 출시 시각과 공식 페이지를 확인한 뒤 업보트·댓글, 유입, 분석 시작·성공, PNG·JSON 요청과 공개 피드백을 관측합니다. 실제 공개 시각을 기준으로 전후 24시간을 집계합니다. 이후 공개 홈페이지와 직접 GitHub 분석, CA 상태, PNG·JSON을 검증하고 Pages 상태를 확인한 뒤 준비된 커밋을 순차 반영합니다. 최신 정기 Pages는 Forks DNS 오류로 실패했고 Index Health Monitor는 성공했습니다. [Pages 실행](https://github.com/dnfl1999/memediff/actions/runs/46308049135) · [Monitor 실행](https://github.com/dnfl1999/memediff/actions/runs/46331315837) · [운영 이슈 #1](https://github.com/dnfl1999/memediff/issues/1)
 
-로컬 개발 검증은 저장소 루트에서 `node scripts/maintenance-resume.mjs release`로 실행합니다. `weekly`는 공개 운영 점검도 기록합니다. 개발 브랜치의 커밋을 임시 복사본에서 검증하며, Windows에서는 가용 물리 메모리와 시스템 커밋 여유가 각각 2 GiB 이상일 때만 테스트 묶음을 시작합니다. 브라우저 검증은 워커 하나로 네 묶음을 순차 실행하고 `qa-results/development-resume/`에 측정값과 결과를 저장합니다.
+로컬 개발 검증은 저장소 루트에서 `node scripts/maintenance-resume.mjs release`로 실행합니다. `release`와 `weekly` 모두 루트의 계정 보호 규정을 확인한 뒤 자격증명 없이 로컬에서 실행합니다. Windows에서는 가용 물리 메모리와 시스템 커밋 여유가 각각 2 GiB 이상일 때만 테스트 묶음을 시작합니다. 브라우저 검증은 워커 하나로 네 묶음을 순차 실행하고 `qa-results/development-resume/`에 측정값과 결과를 저장합니다.

@@ -88,7 +88,7 @@ Each Pages run on `main` saves a small attempt-specific diagnostic artifact when
 
 ## v1.7 — Index Health Monitor
 
-An independent GitHub Actions monitor checks scheduled Forks refresh failures and the published verification clock every hour. It uses one operations issue for consecutive failures, the final six hours, expiry and confirmed recovery. Manual runs are read-only by default. See the operating guide for evidence rules and notification settings. [Index Health Monitor](docs/INDEX_MONITOR.md)
+The read-only Index Health Monitor checks scheduled Forks refresh failures, the published verification clock, and the operations issue. The Actions summary gives evidence for maintainer review. [Index Health Monitor](docs/INDEX_MONITOR.md)
 
 ## v1.6 — Index health
 

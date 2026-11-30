@@ -111,7 +111,7 @@ async function allPages(request, path, label) {
   throw new MonitorReadError(label, 'pagination limit');
 }
 
-export async function syncIssue(request, observation, { write = false } = {}) {
+export async function previewIssue(request, observation) {
   const issues = await allPages(request, '/issues?state=all', 'Operations issue lookup');
   const candidates = issues.filter(issue => !issue.pull_request && (issue.title === issueTitle || readMarker(issue.body)));
   if (candidates.length > 1) throw new MonitorReadError('Operations issue lookup', 'multiple matching issues');
@@ -129,23 +129,13 @@ export async function syncIssue(request, observation, { write = false } = {}) {
   }
   const plan = planIssue(observation, issue, previous);
   const actions = [];
-  let number = issue?.number ?? null;
   if (plan.create) {
     actions.push('create');
-    if (write) {
-      const created = await request('/issues', { method: 'POST', body: { title: issueTitle, body: plan.comment }, label: 'Operations issue creation' });
-      if (!validId(created?.number)) throw new MonitorReadError('Operations issue creation', 'invalid response');
-      number = created.number;
-    }
   } else if (issue) {
-    if (plan.comment) {
-      actions.push('comment');
-      if (write) await request(`/issues/${number}/comments`, { method: 'POST', body: { body: plan.comment }, label: 'Operations issue update' });
-    }
+    if (plan.comment) actions.push('comment');
     if (plan.target && issue.state !== plan.target) {
       actions.push(plan.target === 'closed' ? 'close' : 'reopen');
-      if (write) await request(`/issues/${number}`, { method: 'PATCH', body: { state: plan.target }, label: 'Operations issue state update' });
     }
   }
-  return { mode: write ? 'publish' : 'read-only', actions, reason: plan.reason, url: number ? `${repoURL}/issues/${number}` : null };
+  return { actions, reason: plan.reason, url: issue ? `${repoURL}/issues/${issue.number}` : null };
 }

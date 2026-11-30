@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { githubQuota } from '../src/github-quota.js';
 import { fetchReport } from '../src/github.js';
+import { searchRepositories } from '../src/discovery.js';
 
 const now = Date.parse('2026-11-30T03:15:00Z');
 const metadata = { full_name: 'fixture/quota', default_branch: 'main', private: false };
@@ -27,6 +28,63 @@ test('quota exhaustion skips additional calls and does not confirm empty activit
   assert.match(limits[0], /Retry at/);
   assert.deepEqual([snapshot.coverage.commits, snapshot.coverage.releases], [false, false]);
   assert.equal(snapshot.evidence.length, 1);
+});
+
+test('a search throttle stops a queued report and uses the later server retry time', async t => {
+  let wallTime = now;
+  t.mock.method(Date, 'now', () => wallTime);
+  const calls = [];
+  const fetcher = async input => {
+    const path = new URL(input).pathname;
+    calls.push(path);
+    if (path === '/search/repositories') return json({}, 429, {
+      'retry-after': '60', 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String((now + 90_000) / 1000)
+    });
+    return json(path.endsWith('/quota') ? metadata : []);
+  };
+  const report = () => fetchReport('fixture/quota', '', { fetcher, now });
+  await Promise.all([
+    assert.rejects(searchRepositories('quota', { fetcher }), /429.*03:16:30 UTC/),
+    assert.rejects(report(), /429.*03:16:30 UTC/)
+  ]);
+  wallTime += 60_000;
+  await assert.rejects(report(), /03:16:30 UTC/);
+  assert.deepEqual(calls, ['/search/repositories']);
+  wallTime += 30_000;
+  const resumed = await report();
+  assert.equal(resumed.coverage.releases, true);
+  assert.deepEqual(calls, ['/search/repositories', '/repos/fixture/quota', '/repos/fixture/quota/commits', '/repos/fixture/quota/releases']);
+});
+
+test('an authentication block stops the remaining report collection and subsequent searches', async () => {
+  const calls = [];
+  const fetcher = async input => {
+    const path = new URL(input).pathname;
+    calls.push(path);
+    return path.endsWith('/quota') ? json(metadata) : json({ message: 'Authentication provider detail' }, 401);
+  };
+  const snapshot = await fetchReport('fixture/quota', '', { fetcher, now });
+  assert.equal(snapshot.coverage.commits, false);
+  assert.equal(snapshot.coverage.releases, false);
+  assert.match(snapshot.warnings.join(' '), /authentication \(401\).*paused/);
+  assert.doesNotMatch(snapshot.warnings.join(' '), /provider detail/);
+  await assert.rejects(searchRepositories('quota', { fetcher }), /401/);
+  assert.deepEqual(calls, ['/repos/fixture/quota', '/repos/fixture/quota/commits']);
+});
+
+test('a GitHub abuse response without a retry time pauses requests for at least one minute', async t => {
+  let wallTime = now;
+  t.mock.method(Date, 'now', () => wallTime);
+  let calls = 0;
+  const fetcher = async () => {
+    calls++;
+    return json({ message: 'You have triggered an abuse detection mechanism.' }, 403, { 'x-ratelimit-remaining': '12' });
+  };
+  const search = () => searchRepositories('quota', { fetcher });
+  await assert.rejects(search(), /rate limit or access denied \(403\).*03:16:00 UTC/);
+  wallTime += 59_999;
+  await assert.rejects(search(), /03:16:00 UTC/);
+  assert.equal(calls, 1);
 });
 
 test('explicit repeated observations reuse metadata briefly and still query both activity lists', async () => {

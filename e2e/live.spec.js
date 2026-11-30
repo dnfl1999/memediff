@@ -2,10 +2,24 @@ import {test,expect,downloadReport,downloadPeriodExports,openAdvanced} from './h
 import {classifyLiveResponses,limited} from './http-evidence.js';
 import {associationHealth,recordedRefreshFailure} from '../src/index-health.js';
 import {marketObservation,MAX_ASSOCIATION_AGE} from '../src/token-data.js';
+// Keep the pause in one worker. A failed live check must not restart API calls in a fresh worker.
+test.describe.configure({mode:'serial'});
 test.setTimeout(70000);
 const official='DPcyk5GUWkjtZV6PXzrxsAyAUKGZ4pkUsHb9cFnBfork';
-let githubLimited=false;
-function capture(page){const responses=[];page.on('response',r=>{if(/^https:\/\/(api.github.com|api.dexscreener.com)\//.test(r.url()))responses.push(r);});return responses;}
+let githubPaused=false;
+function capture(page){
+ const responses=[];
+ page.on('response',response=>{
+   const url=response.url();
+   if(!/^https:\/\/(api\.github\.com|api\.dexscreener\.com)\//.test(url))return;
+   responses.push(response);
+   if(!url.startsWith('https://api.github.com/'))return;
+   const status=response.status(),headers=response.headers();
+   githubPaused ||= [401,403,429].includes(status) || headers['x-ratelimit-remaining']==='0' ||
+     (status>=400 && Boolean(headers['retry-after']));
+ });
+ return responses;
+}
 async function evidence(responses,diagnostics,info){
  const data=await Promise.all(responses.map(async r=>{
    const status=r.status(),headers=r.headers();
@@ -20,10 +34,7 @@ async function evidence(responses,diagnostics,info){
  const expected=data.filter((_,i)=>classifications[i].expected);
  diagnostics.expectedResponses=expected.map(({url,status})=>({url,status}));
  expect(data.filter(r=>r.status!==200&&!expected.includes(r)), 'Unrecovered real API responses').toEqual([]);
- if(data.some(limited)){
-   if(data.some(r=>limited(r)&&r.url.includes('api.github.com/')))githubLimited=true;
-   test.skip(true,'Real API limited; evidence attached, no retry.');
- }
+ test.skip(data.some(limited),'Real API limited; evidence attached, no retry.');
  return data;
 }
 async function publishedIndex(page){
@@ -59,7 +70,7 @@ for(const [name,mint,repo]of [['MEMEDIFF',official,'dnfl1999/memediff'],['anothe
  await recordHealth(info,{health,index,now,clockMode:'actual query time'});
  expect(['fresh','expiring','expired']).toContain(health.state);
  expect(health.record.repo).toBe(repo);
- test.skip(githubLimited&&health.state==='fresh','Previous live GitHub rate limit; Fresh CA would make another GitHub request.');
+ test.skip(githubPaused&&health.state==='fresh','Live GitHub requests are paused; a fresh CA would make another request.');
  await page.clock.setFixedTime(now);
  await page.locator('#analyze-token').click();await expect(page.locator('#analyze-token')).toBeEnabled({timeout:55000});
  const pane=indexHealth(page);
@@ -116,7 +127,7 @@ test('LIVE MEMEDIFF expiry boundary blocks auto-analysis with the real index and
  await evidence(responses,diagnostics,info);
  await assertActualMarket(page,responses,official,info);
  await indexHealth(page).screenshot({path:info.outputPath('LIVE-index-expired.png')});
- if (!githubLimited) {
+ if (!githubPaused) {
    await indexHealth(page).getByRole('button',{name:'Open GitHub analysis'}).click();
    await page.clock.setFixedTime(Date.now());
    await page.locator('#repo').fill('dnfl1999/memediff');
@@ -135,7 +146,7 @@ test('LIVE general Solana meme token shows exact-CA market information without i
  await page.screenshot({path:info.outputPath('LIVE-ca-unlinked.png'),fullPage:true});
 });
 test('LIVE GitHub Demo explicitly queries MemeDiff independently of Forks', async ({page,diagnostics}, info) => {
- test.skip(githubLimited,'Previous live GitHub rate limit; no further GitHub requests.');
+ test.skip(githubPaused,'Live GitHub requests are paused; no further GitHub requests.');
  const responses=capture(page), requests=[];
  page.on('request', request=>requests.push(request.url()));
  await page.goto('./');
@@ -150,7 +161,7 @@ test('LIVE GitHub Demo explicitly queries MemeDiff independently of Forks', asyn
  expect(requests.filter(url=>url.includes('forks-index')||url.includes('dexscreener.com'))).toEqual([]);
 });
 test('LIVE front-page GitHub analysis preserves direct reports and name search',async({page,diagnostics},info)=>{
- test.skip(githubLimited,'Previous live GitHub rate limit; no further GitHub requests.');const responses=capture(page);const requests=[];
+ test.skip(githubPaused,'Live GitHub requests are paused; no further GitHub requests.');const responses=capture(page);const requests=[];
  page.on('request',request=>{if(/^https:\/\/(api.github.com|api.dexscreener.com)\//.test(request.url()))requests.push(request.url());});
  await page.goto('./');await openAdvanced(page);await page.locator('#repo').fill('dnfl1999/memediff');await page.locator('#analyze').click();await expect(page.locator('#analyze')).toBeEnabled({timeout:50000});await evidence(responses,diagnostics,info);await expect(page.locator('#report-title')).toHaveText('dnfl1999/memediff');
  const downloaded=await downloadReport(page,'json',info);
@@ -212,5 +223,6 @@ test('LIVE front-page GitHub analysis preserves direct reports and name search',
  await info.attach('LIVE-period-comparison',{contentType:'application/json',body:JSON.stringify({repo:downloaded.repo,branch:downloaded.branch,
    since:downloaded.since,observedAt:downloaded.fetchedAt,coverage:downloaded.coverage,verifiedAgainstGitHubResponses:true,
    additionalAPIRequests:requests.length-requestCount,periods:verified,json:files.jsonFile,png:files.pngFile})});
+ test.skip(githubPaused,'Live GitHub requests are paused; repository search was deferred.');
  await openAdvanced(page);await page.locator('#advanced details > summary').click();await page.locator('#search-name').fill('memediff');await page.locator('#search-submit').click();await expect(page.locator('#search-submit')).toBeEnabled({timeout:20000});await evidence(responses,diagnostics,info);await expect(page.locator('#discovery-results button').first()).toBeVisible();
 });

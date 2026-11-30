@@ -2,6 +2,8 @@ import { formatDate } from './format.js';
 
 const integer = value => typeof value === 'string' && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
 const validTime = value => Number.isFinite(value) && Number.isFinite(new Date(value).getTime());
+const minimumPause = 60_000;
+const requestState = new WeakMap();
 
 export function githubQuota(headers, now = Date.now()) {
   const remaining = integer(headers.get('x-ratelimit-remaining'));
@@ -14,5 +16,54 @@ export function githubQuota(headers, now = Date.now()) {
   const resumeAt = usable.length ? Math.max(...usable) : null;
   const timeText = resumeAt === null ? 'Retry time unavailable.' : 'Retry at ' + formatDate(resumeAt) + '.';
   const delayText = delay !== null && validTime(retry) ? 'Retry after ' + delay + ' seconds. ' : '';
-  return { remaining, hasRetry: validTime(retry), guidance: delayText + timeText };
+  return { remaining, hasRetry: validTime(retry), resumeAt, guidance: delayText + timeText };
+}
+
+async function githubPause(response, quota, now) {
+  const { status } = response;
+  if (status === 401) {
+    return { until: Infinity, message: 'GitHub requested authentication (401). GitHub requests are paused on this page. Use a recorded sample.' };
+  }
+  let reason;
+  if (status === 403 || status === 429) {
+    reason = `GitHub API rate limit or access denied (${status}).`;
+    if (status === 403 && quota.remaining !== null && quota.remaining !== 0 && !quota.hasRetry) {
+      const body = await response.json().catch(() => null);
+      if (typeof body?.message !== 'string' || !/rate limit|abuse detection/i.test(body.message)) {
+        reason = 'GitHub denied the request (403). Check repository visibility and API access.';
+      }
+    }
+  } else if (quota.remaining === 0) {
+    reason = 'GitHub API request quota exhausted.';
+  } else if (!response.ok && quota.hasRetry) {
+    reason = `GitHub deferred the request (${status}).`;
+  } else {
+    return null;
+  }
+  const until = quota.resumeAt ?? now + minimumPause;
+  const guidance = quota.resumeAt === null ? `GitHub requests are paused until ${formatDate(until)}.` : quota.guidance;
+  return { until, message: `${reason} ${guidance}` };
+}
+
+export async function requestGitHub(fetcher, url, { signal, beforeRequest } = {}) {
+  // Search and reports share an anonymous request queue and cooldown in this page.
+  if (!requestState.has(fetcher)) requestState.set(fetcher, { pending: null, pause: null });
+  const state = requestState.get(fetcher);
+  const previous = state.pending;
+  let finish;
+  state.pending = new Promise(resolve => { finish = resolve; });
+  try {
+    await previous;
+    signal?.throwIfAborted();
+    if (state.pause && Date.now() < state.pause.until) return { pause: state.pause.message };
+    beforeRequest?.();
+    const response = await fetcher(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { Accept: 'application/vnd.github+json' } });
+    const now = Date.now();
+    const quota = githubQuota(response.headers, now);
+    state.pause = await githubPause(response, quota, now);
+    return { response, quota, pause: state.pause?.message };
+  } finally {
+    finish();
+  }
 }

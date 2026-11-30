@@ -5,7 +5,7 @@ import { deflateRawSync } from 'node:zlib';
 import { buildDiagnostic, diagnosticFile, diagnosticName, forkDiagnostic, maxDiagnosticBytes, parseDiagnostic } from '../scripts/index-diagnostic.mjs';
 import { diagnosticChecksum, readDiagnosticArchive } from '../scripts/index-diagnostic-archive.mjs';
 import { indexURL, monitorClient, observeMonitor, runURL } from '../scripts/index-monitor-data.mjs';
-import { renderSummary, syncIssue } from '../scripts/index-monitor-issues.mjs';
+import { issueTitle, planIssue, previewIssue, renderSummary } from '../scripts/index-monitor-issues.mjs';
 import { emptyQa, qaChecks } from '../scripts/qa-diagnostic.mjs';
 import { OFFICIAL_CA, verifyForksCoin } from '../src/token-data.js';
 
@@ -231,18 +231,18 @@ test('validated refreshed evidence supports recovery; retained deploy, older suc
 
 test('new artifact carrying the same diagnosis does not update an existing incident', async()=>{
   let issue;
-  const writes=[];
-  const writer=async(path,{method='GET',body}={})=>{
-    if(method==='GET'&&path.startsWith('/issues?'))return issue?[issue]:[];
-    if(method==='GET'&&path.includes('/comments'))return [];
-    writes.push(method);
-    return issue={...body,number:1,user:{login:'github-actions[bot]'},state:'open'};
+  const read=async(path,{method='GET'}={})=>{
+    assert.equal(method,'GET');
+    if(path.startsWith('/issues?'))return issue?[issue]:[];
+    if(path.includes('/comments'))return [];
+    assert.fail('Unexpected issue request');
   };
   const fixture=apiFixture({scheduledRecord:record()});
   const first=await observeMonitor(fixture.request,now);
   const oldEvidence={...first,schedule:{...first.schedule,attempt:{...first.schedule.attempt,evidence:'job log',artifactURL:undefined}}};
-  assert.deepEqual((await syncIssue(writer,oldEvidence,{write:true})).actions,['create']);
-  assert.deepEqual((await syncIssue(writer,first,{write:true})).actions,[]);
+  assert.deepEqual((await previewIssue(read,oldEvidence)).actions,['create']);
+  issue={title:issueTitle,body:planIssue(oldEvidence,null,null).comment,number:1,user:{login:'github-actions[bot]'},state:'open'};
+  assert.deepEqual((await previewIssue(read,first)).actions,[]);
   const knownQa = passed => {
     const missing = emptyQa('unavailable', origin);
     const unit = { ...missing, status:'success', evidence:'node-test-json', passed, failed:0, skipped:0,
@@ -253,16 +253,15 @@ test('new artifact carrying the same diagnosis does not update an existing incid
     const scheduledRecord = record({ qa:knownQa(passed) });
     const withQa = await observeMonitor(apiFixture({ scheduledRecord, unitOutcome:'success' }).request, now);
     assert.ok(renderSummary(withQa, 'Read-only', 'No issue change').includes(`${passed} passed / 0 failed / 0 skipped`));
-    assert.deepEqual((await syncIssue(writer,withQa,{write:true})).actions,[]);
+    assert.deepEqual((await previewIssue(read,withQa)).actions,[]);
   }
   const mismatch = await observeMonitor(apiFixture({ scheduledRecord:record({ qa:knownQa(160) }), unitOutcome:'failure' }).request, now);
   assert.equal(mismatch.schedule.attempt.evidence,'job log');
   assert.doesNotMatch(renderSummary(mismatch, 'Read-only', 'No issue change'), /160 passed/);
-  assert.deepEqual(writes,['POST']);
 });
 
 test('rate-limited GitHub reader stops further API requests while leaving the public index independent',async()=>{
-  for(const status of [403,429]) {
+  for(const status of [401,403,429,503]) {
     let requests=0;
     const client=monitorClient({fetcher:async url=>{requests++;return url===indexURL?Response.json({index:true}):new Response('',{status,headers:{'retry-after':'30'}});}});
     await assert.rejects(client('/actions/something'),new RegExp(`HTTP ${status}`));

@@ -55,3 +55,20 @@ test('weekly growth compares up to seven Seoul dates without counting duplicate 
   assert.deepEqual(week.commentsAdded, ['13']);
   assert.equal(summarizeGrowthWeek([latest], now).stars, null);
 });
+
+test('growth observation stops GitHub reads on authentication and throttle responses', async () => {
+  for (const status of [401, 403, 429]) {
+    const githubCalls = [];
+    const result = await observeGrowth({ fetcher: async input => {
+      const url = new URL(input);
+      if (['api.github.com', 'github.com'].includes(url.hostname)) {
+        githubCalls.push(url.href);
+        return new Response(null, { status });
+      }
+      return new Response(null, { status: 503 });
+    } });
+    assert.equal(githubCalls.length, 1);
+    assert.equal(result.repo.reason, `HTTP ${status}`);
+    assert.equal(result.pages.reason, `GitHub reads paused after HTTP ${status}`);
+  }
+});

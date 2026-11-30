@@ -70,7 +70,8 @@ jobs:
           while IFS= read -r run; do
             [[ "$run" =~ ^[0-9]+$ ]] || continue
             if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --name public-growth-observation --dir "qa-results/growth-history/$run"; then
-              echo "::warning::Daily observation $run could not be downloaded."
+              echo "::warning::Daily observation $run could not be downloaded. Further artifact requests are deferred."
+              break
             fi
           done < "$RUNNER_TEMP/memediff-observation-runs"
         env:

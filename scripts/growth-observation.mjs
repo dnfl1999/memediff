@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DAY, utcMillis } from '../src/core.js';
 import { associationHealth, recordedRefreshFailure } from '../src/index-health.js';
-import { indexURL, repository, repoURL, runURL, validId } from './index-monitor-data.mjs';
+import { githubReadStop, indexURL, repository, repoURL, runURL, validId } from './index-monitor-data.mjs';
 
 const homepage = 'https://dnfl1999.github.io/memediff/';
 const repoApi = `https://api.github.com/repos/${repository}`;
@@ -15,28 +15,32 @@ const unknown = reason => ({ state: 'unknown', reason });
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const isoTime = value => Number.isFinite(utcMillis(value));
 
-async function readPublic(fetcher, url, parse, githubToken) {
-  const api = new URL(url).origin === 'https://api.github.com';
-  const headers = { Accept: api ? 'application/vnd.github+json' : 'text/html, application/json' };
-  if (api && githubToken) headers.Authorization = `Bearer ${githubToken}`;
-  let response;
-  try {
-    response = await fetcher(url, { headers, redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(12000) });
-  } catch (error) {
-    return unknown(error?.name === 'TimeoutError' ? 'timeout' : 'network or redirect error');
-  }
-  if (!response.ok) return unknown(`HTTP ${response.status}`);
-  try {
-    return { state: 'observed', ...await parse(response) };
-  } catch {
-    return unknown('unexpected response');
-  }
-}
-
 export async function observeGrowth({ now = Date.now(), fetcher = fetch, githubToken } = {}) {
-  const read = (url, parse) => readPublic(fetcher, url, parse, githubToken);
-  const [site, repo, feedback, community, alternativeTo, index, pages] = await Promise.all([
-    read(homepage, async response => {
+  let githubStop;
+  async function read(url, parse) {
+    const origin = new URL(url).origin;
+    const api = origin === 'https://api.github.com';
+    const github = api || origin === 'https://github.com';
+    if (github && githubStop) return unknown(`GitHub reads paused after ${githubStop}`);
+    const headers = { Accept: api ? 'application/vnd.github+json' : 'text/html, application/json' };
+    if (api && githubToken) headers.Authorization = `Bearer ${githubToken}`;
+    let response;
+    try {
+      response = await fetcher(url, { headers, redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(12000) });
+    } catch (error) {
+      return unknown(error?.name === 'TimeoutError' ? 'timeout' : 'network or redirect error');
+    }
+    if (github) githubStop = githubReadStop(response);
+    if (!response.ok) return unknown(`HTTP ${response.status}`);
+    try {
+      return { state: 'observed', ...await parse(response) };
+    } catch {
+      return unknown('unexpected response');
+    }
+  }
+
+  const [site, repo, feedback, community, alternativeTo, index, pages] = [
+    await read(homepage, async response => {
       const html = await response.text();
       if (!/<title>[^<]*MemeDiff/i.test(html)) throw new Error('Missing site title');
       return {
@@ -46,14 +50,14 @@ export async function observeGrowth({ now = Date.now(), fetcher = fetch, githubT
         bingTag: html.includes('name="msvalidate.01"')
       };
     }),
-    read(repoApi, async response => {
+    await read(repoApi, async response => {
       const { full_name, default_branch, stargazers_count, forks_count } = await response.json();
       if (full_name !== repository || default_branch !== 'main' || !count(stargazers_count) || !count(forks_count)) {
         throw new Error('Invalid repository metrics');
       }
       return { stars: stargazers_count, forks: forks_count };
     }),
-    read(`${repoApi}/issues?state=all&sort=updated&per_page=50`, async response => {
+    await read(`${repoApi}/issues?state=all&sort=updated&per_page=50`, async response => {
       const issues = await response.json();
       if (!Array.isArray(issues) || !issues.every(issue => validId(issue.number) && typeof issue.title === 'string')) {
         throw new Error('Invalid issue list');
@@ -64,7 +68,7 @@ export async function observeGrowth({ now = Date.now(), fetcher = fetch, githubT
         operationsIssue: issues.find(issue => issue.number === 1)?.state ?? null
       };
     }),
-    read(discussion, async response => {
+    await read(discussion, async response => {
       const html = await response.text();
       if (!html.includes('Feedback on comparing GitHub repository activity across different time periods')) {
         throw new Error('Unexpected discussion');
@@ -73,12 +77,12 @@ export async function observeGrowth({ now = Date.now(), fetcher = fetch, githubT
       if (!commentIds.length) throw new Error('Discussion comments not rendered');
       return { visibleComments: commentIds.length, commentIds };
     }),
-    read(listing, async response => {
+    await read(listing, async response => {
       const html = await response.text();
       if (!/<title>[^<]*MemeDiff/i.test(html) || !html.includes(homepage)) throw new Error('Unexpected product listing');
       return { listed: true };
     }),
-    read(indexURL, async response => {
+    await read(indexURL, async response => {
       const published = await response.json();
       if (published?.schema !== 2 || !isoTime(published.checkedAt) || utcMillis(published.checkedAt) > now || !Array.isArray(published.entries)) {
         throw new Error('Invalid deployed index');
@@ -91,12 +95,12 @@ export async function observeGrowth({ now = Date.now(), fetcher = fetch, githubT
       }
       return { checkedAt: published.checkedAt, entries: published.entries.length, ...states, retainedFailure: recordedRefreshFailure(published, now) };
     }),
-    read(`${repoApi}/actions/workflows/pages.yml/runs?branch=main&per_page=1`, async response => {
+    await read(`${repoApi}/actions/workflows/pages.yml/runs?branch=main&per_page=1`, async response => {
       const run = (await response.json()).workflow_runs?.[0];
       if (!validId(run?.id) || !isoTime(run.created_at) || typeof run.status !== 'string') throw new Error('Invalid Pages run');
       return { status: run.status, conclusion: run.conclusion, startedAt: run.created_at, url: runURL(run.id) };
     })
-  ]);
+  ];
   return {
     repository, observedAt: new Date(now).toISOString(), site, repo, feedback, community, alternativeTo, index, pages,
     productHunt: unknown('requires confirmation on the official launch page'),

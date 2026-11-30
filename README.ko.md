@@ -88,7 +88,7 @@ http://127.0.0.1:4173 에서 확인합니다. Windows PowerShell 실행 정책 �
 
 GitHub Settings → Pages → Source를 GitHub Actions로 설정합니다. `.github/workflows/pages.yml`은 main/PR에서 핵심 테스트와 Linux Chromium E2E를 통과한 뒤 main에서만 정적 `dist/`를 Pages로 배포합니다. 배포 후 공개 URL의 모의 API E2E와 실제 GitHub API 검사를 따로 실행하며 보고서·다운로드·스크린샷을 Actions 아티팩트로 14일 보관합니다. 실제 API의 403/429는 증거를 남기고 skipped로 구분하며 재시도하지 않습니다. PR에는 배포 권한이 없습니다. 다른 정적 호스트에도 `dist/`를 게시할 수 있으며 상대 경로를 사용합니다.
 
-`scripts/github-admin.ps1`은 기존 Git credential을 메모리에서만 사용하고 매번 `dnfl1999`를 확인합니다. 기본은 읽기 전용 `inspect`입니다. `create`, `pages`, `status` 작업을 지원하며 로그인/토큰 생성은 하지 않습니다. 다른 계정·저장소에는 사용할 수 없습니다.
+`scripts/github-admin.ps1`의 `inspect`와 `status`는 기존 Git 인증을 메모리에서만 사용합니다. `dnfl1999`를 확인한 뒤 MemeDiff 저장소와 Pages 상태를 읽습니다. GitHub 인증 오류나 요청 한도 응답이 발생하면 후속 요청을 중단합니다.
 
 ## 개인정보와 보안
 

@@ -6,14 +6,16 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '23 */6 * * *'
-permissions:
-  contents: read
+permissions: {}
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     outputs:
       forks_step_outcome: ${{ steps.forks_refresh.outcome }}
       forks_state: ${{ steps.forks_refresh.outputs.state }}
@@ -22,6 +24,8 @@ jobs:
       pre_deploy_qa: ${{ steps.qa.outputs.preDeploy }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -138,6 +142,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.verify.outputs.forks_state == 'refreshed' || needs.verify.outputs.forks_state == 'retained')
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     permissions:
       pages: write
       id-token: write
@@ -152,11 +157,15 @@ jobs:
     needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
       mock_qa: ${{ steps.qa.outputs.publicMock }}
       live_qa: ${{ steps.qa.outputs.publicLive }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -171,7 +180,6 @@ jobs:
           QA_RUN: linux-public-mock
       - name: Public Pages real GitHub API and downloads (no retries)
         id: public_live
-        if: success() || failure()
         run: npm run test:e2e:live
         env:
           E2E_BASE_URL: https://dnfl1999.github.io/memediff/

@@ -1,16 +1,15 @@
 import { parseRepo, parseToken } from './core.js';
-import { githubQuota } from './github-quota.js';
+import { requestGitHub } from './github-quota.js';
 
 export async function searchRepositories(input, { fetcher = fetch, signal } = {}) {
   const query = String(input).trim();
   if (!/^[\p{L}\p{N}_. -]{2,80}$/u.test(query)) throw new Error('Enter 2–80 letters, numbers, spaces, dots, hyphens or underscores. Use the repository field for a URL.');
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(query + ' in:name is:public')}&per_page=10`;
-  let response;
-  try { response = await fetcher(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: {Accept:'application/vnd.github+json'} }); }
+  let result;
+  try { result = await requestGitHub(fetcher, url, { signal }); }
   catch { throw new Error(signal?.aborted ? 'Search timed out or was canceled.' : 'Could not reach GitHub search. Check your network connection.'); }
-  if ([403,429].includes(response.status)) {
-    throw new Error('GitHub search is limited or access was denied (' + response.status + '). ' + githubQuota(response.headers).guidance);
-  }
+  const { response, pause } = result;
+  if (!response?.ok && pause) throw new Error(pause);
   if (!response.ok) throw new Error(`GitHub search failed (${response.status}). Try a repository URL directly.`);
   let data;
   try { data = await response.json(); } catch { throw new Error('GitHub search returned unreadable data.'); }
