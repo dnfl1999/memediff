@@ -28,11 +28,11 @@ The daily commit rate divides observed commits by the elapsed UTC duration. **Co
 
 ## Analyze a repository directly
 
-Enter a repository in the homepage form. **Advanced GitHub tools** offers name search and an optional token address for the report. Repository-name search and a manually recorded address provide inputs for analysis. Review any independently verified connection in **Index health**. Export a JSON before switching devices if you want to import that observation later.
+Enter a repository in the homepage form or choose **Search by name** to open the repository search. Select a match to fill the repository field, then select **Analyze GitHub**. **Advanced GitHub tools** also accepts an optional token address for the report. Review any independently verified connection in **Index health**. Export a JSON before switching devices if you want to import that observation later.
 
 Open **Share a repository link** and choose **Copy repository link** or **Share repository**. The recipient gets a link with the repository field filled in and selects **Analyze GitHub** to run a current query. The link contains one repository name, such as `?repo=vitejs%2Fvite`.
 
-**My Watchlist** keeps up to 12 public repositories in this browser. Use the homepage shortcut or bookmark the page with `#watchlist` to reopen your saved list. Add a repository, then select **Analyze** or **Analyze again** to collect a fresh report. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
+**My Watchlist** keeps up to 12 public repositories in this browser. Use the homepage shortcut or bookmark the page with `#watchlist` to reopen your saved list. Select **Analyze** or **Analyze again** to collect a fresh report. Select **Compare** to fill repository A in the comparison form, then choose repository B and run the comparison. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
 
 Select **Export watchlist** to back up the saved repository names. **Import watchlist** merges the names into the current list and keeps the last saved observations of existing entries. A successful reanalysis updates a renamed repository when GitHub confirms its identity.
 

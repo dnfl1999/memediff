@@ -24,6 +24,7 @@ const recordWatchlist = bindWatchlist($('watchlist'), {
   currentReport: () => report,
   quickAdd: $('watch-current'),
   openLink: $('open-watchlist'),
+  compare: openProjectComparison,
   analyze(repo) {
     if (externalLock || controller) return null;
     const input = $('repo');
@@ -199,13 +200,19 @@ function openCollectedReport(snapshot, selectedDays) {
   $('report-title').focus();
   return true;
 }
-$('compare-current')?.addEventListener('click', () => {
-  if (!report || externalLock || controller) return;
+function openProjectComparison(repo) {
+  if (externalLock || controller) return false;
   const first = $('project-a');
   $('compare-projects').open = true;
-  first.value = report.repo;
-  first.dispatchEvent(new Event('input', { bubbles: true }));
+  if (first.value !== repo) {
+    first.value = repo;
+    first.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   $('project-b').focus();
+  return true;
+}
+$('compare-current')?.addEventListener('click', () => {
+  if (report) openProjectComparison(report.repo);
 });
 $('share-current')?.addEventListener('click', () => {
   if (!report || externalLock || controller) return;

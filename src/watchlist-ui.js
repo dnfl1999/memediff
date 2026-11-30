@@ -12,7 +12,7 @@ function activity(entry) {
   return `${commits} · ${releases}`;
 }
 
-export function bindWatchlist(root, { currentReport, analyze, quickAdd, openLink }) {
+export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd, openLink }) {
   if (!root?.querySelector) return () => {};
   const form = root.querySelector('form');
   const input = form.querySelector('input');
@@ -110,6 +110,13 @@ export function bindWatchlist(root, { currentReport, analyze, quickAdd, openLink
         render();
       }
     });
+    const compareButton = el('button', 'Compare');
+    compareButton.type = 'button';
+    compareButton.disabled = busy;
+    compareButton.setAttribute('aria-label', `Compare ${repo}`);
+    compareButton.addEventListener('click', () => {
+      if (!compare(repo)) say('Wait for the current analysis before starting a comparison.', true);
+    });
     const remove = el('button', 'Remove');
     remove.type = 'button';
     remove.setAttribute('aria-label', `Remove ${repo}`);
@@ -123,7 +130,7 @@ export function bindWatchlist(root, { currentReport, analyze, quickAdd, openLink
         say('Could not update the watchlist in this browser.', true);
       }
     });
-    actions.append(run, remove);
+    actions.append(run, compareButton, remove);
     item.append(actions);
     return item;
   }

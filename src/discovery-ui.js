@@ -3,6 +3,13 @@ const $=id=>document.getElementById(id);
 const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
 let busy=false;
 function message(text,error=false){$('discovery-status').textContent=text;$('discovery-status').classList.toggle('error',error);}
+$('find-project')?.addEventListener('click', event => {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  $('advanced').open = true;
+  $('repo-search').closest('details').open = true;
+  $('search-name').focus();
+});
 function select(repo,token){
   if($('analyze').disabled){message('Wait for the current analysis or cancel it before selecting another repository.',true);return;}
   const input = $('repo');
