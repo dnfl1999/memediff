@@ -12,7 +12,7 @@ function activity(entry) {
   return `${commits} · ${releases}`;
 }
 
-export function bindWatchlist(root, { currentReport, analyze, quickAdd }) {
+export function bindWatchlist(root, { currentReport, analyze, quickAdd, openLink }) {
   if (!root?.querySelector) return () => {};
   const form = root.querySelector('form');
   const input = form.querySelector('input');
@@ -72,7 +72,7 @@ export function bindWatchlist(root, { currentReport, analyze, quickAdd }) {
         const week = last.week;
         const duration = Date.parse(last.observedAt) - Date.parse(week.since);
         const rate = dailyCommitRate(week.commits, duration, last.commitsComplete);
-        item.append(el('p', `Last 7 days · ${activity({ ...last, ...week })} · Daily rate ${dailyRateLabel(rate)}`, 'small'));
+        item.append(el('p', `Saved 7-day observation · ${activity({ ...last, ...week })} · Daily rate ${dailyRateLabel(rate)}`, 'small'));
         item.append(el('p', `${formatDate(week.since)} → ${formatDate(last.observedAt)}`, 'small watchlist-week-window'));
         if (week.rateDelta !== null) item.append(el('p', `Daily rate change from the previous 7-day observation ${dailyRateLabel(week.rateDelta, true)}`, 'small'));
         const evidence = el('p', null, 'watchlist-week-evidence');
@@ -129,6 +129,14 @@ export function bindWatchlist(root, { currentReport, analyze, quickAdd }) {
   }
 
   root.addEventListener('toggle', render);
+  function openFromHash() {
+    if (window.location.hash === '#watchlist') root.open = true;
+  }
+  openLink?.addEventListener('click', event => {
+    if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) root.open = true;
+  });
+  window.addEventListener('hashchange', openFromHash);
+  openFromHash();
   window.addEventListener('storage', event => {
     if (event.key === WATCHLIST_KEY || event.key === null) render();
   });

@@ -30,7 +30,7 @@ Enter a repository in the homepage form. **Advanced GitHub tools** offers name s
 
 Open **Share a repository link** and choose **Copy repository link** or **Share repository**. The recipient gets a link with the repository field filled in and selects **Analyze GitHub** to run a current query. The link contains one repository name, such as `?repo=vitejs%2Fvite`.
 
-**My Watchlist** keeps up to 12 public repositories in this browser. Add a repository, then select **Analyze** or **Analyze again** to collect a fresh report. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
+**My Watchlist** keeps up to 12 public repositories in this browser. Use the homepage shortcut or bookmark the page with `#watchlist` to reopen your saved list. Add a repository, then select **Analyze** or **Analyze again** to collect a fresh report. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
 
 Select **Export watchlist** to back up the saved repository names. **Import watchlist** merges the names into the current list and keeps the last saved observations of existing entries. A successful reanalysis updates a renamed repository when GitHub confirms its identity.
 

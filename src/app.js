@@ -23,6 +23,7 @@ let importCandidate = null, importGeneration = 0;
 const recordWatchlist = bindWatchlist($('watchlist'), {
   currentReport: () => report,
   quickAdd: $('watch-current'),
+  openLink: $('open-watchlist'),
   analyze(repo) {
     if (externalLock || controller) return null;
     const input = $('repo');

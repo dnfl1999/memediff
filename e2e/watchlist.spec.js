@@ -23,7 +23,7 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
   await reportActions.getByRole('button', { name: 'Save to Watchlist' }).click();
   const watch = page.locator('#watchlist');
   await expect(watch.getByRole('status')).toBeFocused();
-  await expect(watch).toContainText('Last 7 days');
+  await expect(watch).toContainText('Saved 7-day observation');
   await expect(watch).toContainText('Daily rate');
   await expect(watch.getByRole('link', { name: 'Observed commit' })).toHaveAttribute('href', /^https:\/\/github\.com\/fixture\/project\/commit\/[a-f0-9]{40}$/);
 
@@ -39,7 +39,7 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
   expect(api.requests).toEqual(before);
 });
 
-test('watchlist backups merge and reload without sending requests', async ({ page }, info) => {
+test('watchlist backups merge and the bookmark opens entries without sending requests', async ({ page }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
   const github = [];
   await page.route('https://api.github.com/**', route => {
@@ -59,9 +59,18 @@ test('watchlist backups merge and reload without sending requests', async ({ pag
   await restore.setInputFiles({ name: 'backup.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ schema: 1, repositories: ['Fixture/Project', 'another/repo'] })) });
   await expect(watch.getByRole('status')).toHaveText('Added 1 · Already on watchlist 1.');
-  await page.reload();
+  const shortcut = page.getByRole('link', { name: 'My Watchlist' });
+  const savedRepo = watch.getByRole('link', { name: 'another/repo' });
   await watch.locator('summary').click();
-  await expect(watch.getByRole('link', { name: 'another/repo' })).toBeVisible();
+  await shortcut.click();
+  await expect(page).toHaveURL(/#watchlist$/);
+  await expect(savedRepo).toBeVisible();
+  await watch.locator('summary').click();
+  await expect(savedRepo).toBeHidden();
+  await shortcut.click();
+  await expect(savedRepo).toBeVisible();
+  await page.reload();
+  await expect(savedRepo).toBeVisible();
   await expect(watch.getByRole('link', { name: repo })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(github).toEqual([]);
@@ -112,7 +121,7 @@ test('watchlist persists locally, refreshes on explicit clicks and shows changes
 
   await watch.getByRole('button', { name: `Analyze ${repo}`, exact: true }).click();
   await expect(watch).toContainText('30-day observation · 1 commit · 0 public releases');
-  await expect(watch).toContainText('Last 7 days · 1 commit · 0 public releases');
+  await expect(watch).toContainText('Saved 7-day observation · 1 commit · 0 public releases');
   await expect(page.locator('#report-title')).toBeFocused();
   const firstCalls = requests.length;
   expect(firstCalls).toBeGreaterThan(0);
