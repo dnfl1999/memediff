@@ -45,8 +45,8 @@ test('release window filters drafts, future and old releases',async()=>{const re
 test('abort is not converted to a partial successful report',async()=>{const controller=new AbortController();controller.abort(); await assert.rejects(fetchReport('a/b','',{signal:controller.signal,fetcher:async()=>{throw new Error('abort')}}),/45/);});
 
 test('release duplicates across pages count once and sort by publication', async () => {
-  const old = { id: 1, name: 'older', published_at: new Date(now - DAY).toISOString() };
-  const latest = { id: 2, name: 'latest', published_at: new Date(now).toISOString() };
+  const old = { id: 1, name: 'older', published_at: new Date(now - DAY).toISOString(), html_url: 'https://github.com/a/b/releases/tag/v1' };
+  const latest = { id: 2, name: 'latest', published_at: new Date(now).toISOString(), html_url: 'https://github.com/a/b/releases/tag/v2' };
   const r = await fetchReport('a/b', '', { now, fetcher: async url => {
     if (url.endsWith('/a/b')) return response(info);
     if (url.includes('/commits')) return response([]);
@@ -56,6 +56,33 @@ test('release duplicates across pages count once and sort by publication', async
   }});
   assert.equal(r.metrics[30].releases, 2);
   assert.deepEqual(r.releases.map(x => x.id), [2, 1]);
+});
+
+test('partially malformed API pages retain valid observations and downgrade coverage', async () => {
+  const validRelease = { id: 1, name: 'v1', html_url: 'https://github.com/A/B/releases/tag/v1',
+    published_at: new Date(now).toISOString(), prerelease: false };
+  const r = await fetchReport('a/b', '', { now, fetcher: async url => {
+    if (url.endsWith('/a/b')) return response(info);
+    if (url.includes('/commits')) return response([null, { ...commit, sha: null }, commit]);
+    return response([null, { ...validRelease, id: 2, html_url: 'https://github.com/other/repo/releases/tag/v2' }, validRelease]);
+  } });
+  assert.deepEqual(r.commits.map(c => c.sha), [commit.sha]);
+  assert.deepEqual(r.releases.map(row => row.id), [1]);
+  assert.equal(r.coverage.commits, false);
+  assert.equal(r.coverage.releases, false);
+  assert.equal(r.metrics[30].contributors, 1);
+});
+
+test('a GitHub page exceeding the requested size preserves the limit and marks coverage incomplete', async () => {
+  const commits = Array.from({ length: 101 }, (_, index) => ({
+    ...commit, sha: index.toString(16).padStart(40, '0')
+  }));
+  const r = await fetchReport('a/b', '', { now, fetcher: async url => {
+    if (url.endsWith('/a/b')) return response(info);
+    return response(url.includes('/commits') ? commits : []);
+  } });
+  assert.equal(r.coverage.commits, false);
+  assert.deepEqual(r.commits.map(row => row.sha), commits.slice(0, 100).map(row => row.sha));
 });
 
 test('release conflict is not interpreted as complete empty data', async () => {

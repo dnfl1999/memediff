@@ -1,5 +1,7 @@
-import { isGitBranch, parseRepo, parseToken, summarize, inWindow, DAY } from './core.js';
+import { isGitBranch, parseRepo, parseToken, summarize, inWindow, utcMillis, DAY } from './core.js';
 import { githubQuota } from './github-quota.js';
+import { githubLogin, releaseSource } from './period-evidence.js';
+import { commitSource } from './sha-explorer.js';
 const API = 'https://api.github.com';
 const MAX_GIT_TIME = Date.UTC(2100, 0, 1) - 1000;
 const METADATA_TTL = 60_000;
@@ -97,7 +99,8 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
         const params = new URLSearchParams({ ...query, per_page: '100', page: String(page) });
         const r = await request(`${path}?${params}`, allowEmptyRepository);
         if (!Array.isArray(r.data)) throw new Error('Unexpected GitHub list response.');
-        data.push(...r.data);
+        data.push(...r.data.slice(0, 100));
+        if (r.data.length > 100) return { data, complete: false };
         if (!r.next) return { data, complete: true };
       } catch (e) {
         if (signal?.aborted) throw e;
@@ -116,13 +119,32 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
     if (!warnings.includes(limitError.message)) warnings.push(limitError.message);
     warnings.push('GitHub release lookup was deferred.');
   }
-  const commits = [...new Map(cs.data.filter(c => inWindow(c.commit?.committer?.date, now, 30)).map(c => [c.sha, { sha: c.sha, date: c.commit?.committer?.date, message: String(c.commit?.message || '').split('\n')[0].slice(0,240), author: c.author?.login || null, url: `https://github.com/${repo}/commit/${c.sha}` }])).values()];
-  const releases = [...new Map(rs.data.map(r => [r.id, r])).values()]
-    .filter(r => !r.draft && inWindow(r.published_at, now, 30))
-    .map(r => ({ id: r.id, name: String(r.name || r.tag_name).slice(0,180), date: r.published_at, prerelease: r.prerelease, url: r.html_url }))
-    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-  if (!cs.complete) warnings.push('Commit collection is incomplete. Showing observations up to the 1,000-commit cap or API error.');
-  if (!rs.complete) warnings.push('Release collection is incomplete. Showing observations within the 500-release cap.');
+  const commitsBySha = new Map();
+  for (const entry of cs.data) {
+    const date = entry?.commit?.committer?.date;
+    if (!Number.isFinite(utcMillis(date))) { cs.complete = false; continue; }
+    if (!inWindow(date, now, 30)) continue;
+    const sha = typeof entry.sha === 'string' ? entry.sha.toLowerCase() : null;
+    const url = commitSource(repo, sha);
+    if (!url) { cs.complete = false; continue; }
+    const message = String(entry.commit.message || '').split('\n')[0].slice(0, 240);
+    commitsBySha.set(sha, { sha, date, message, author: githubLogin(entry.author?.login), url });
+  }
+  const releasesById = new Map();
+  for (const entry of rs.data) {
+    if (entry?.draft === true) continue;
+    const date = entry?.published_at;
+    if (!Number.isFinite(utcMillis(date))) { rs.complete = false; continue; }
+    if (!inWindow(date, now, 30)) continue;
+    const url = releaseSource(repo, entry.html_url);
+    if (!url || !Number.isSafeInteger(entry.id) || entry.id <= 0) { rs.complete = false; continue; }
+    const name = String(entry.name || entry.tag_name || 'Release').slice(0, 180);
+    releasesById.set(entry.id, { id: entry.id, name, date, prerelease: entry.prerelease === true, url });
+  }
+  const commits = [...commitsBySha.values()];
+  const releases = [...releasesById.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  if (!cs.complete) warnings.push('Commit collection is incomplete. API errors, invalid responses, or the 1,000-commit cap can limit coverage.');
+  if (!rs.complete) warnings.push('Release collection is incomplete. API errors, invalid responses, or the 500-release cap can limit coverage.');
   const snapshot = { schema: 1, source: 'github-live', repo, token, branch, fetchedAt: until, since, description: String(info.description || '').slice(0,400), fork: Boolean(info.fork), parent: info.parent?.full_name || null, archived: Boolean(info.archived), commits, releases, metrics: summarize(commits, releases, now), coverage: { commits: cs.complete, releases: rs.complete, maxCommits: 1000, maxReleases: 500 }, remaining, evidence, warnings, methodology: 'Rolling 7/30-day windows ending at the observation time, using default-branch committer timestamps. Contributors are linked GitHub author accounts, including bots and excluding unlinked authors. Public releases use published_at and include prereleases. Code quality, originality, actual work time and token association are not verified.' };
   // Repository identity follows renames, while existing schema 1 exports keep their original fields.
   if (Number.isSafeInteger(info.id) && info.id > 0) Object.defineProperty(snapshot, 'repositoryId', { value: info.id });
