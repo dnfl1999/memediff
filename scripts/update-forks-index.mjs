@@ -41,7 +41,10 @@ async function publishSummary(message, health, failure) {
 
 async function publishDiagnostic(input) {
   if (!process.env.GITHUB_OUTPUT) return;
-  try { await appendFile(process.env.GITHUB_OUTPUT, `diagnostic=${JSON.stringify(forkDiagnostic(input))}\n`); }
+  try {
+    const record = forkDiagnostic(input);
+    await appendFile(process.env.GITHUB_OUTPUT, `state=${record.state}\ndiagnostic=${JSON.stringify(record)}\n`);
+  }
   catch { console.log('::warning::Forks diagnostic output could not be recorded.'); }
 }
 

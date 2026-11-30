@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { collectQaCheck } from '../scripts/collect-qa-diagnostic.mjs';
+import { collectQaCheck, githubDemoOutcome } from '../scripts/collect-qa-diagnostic.mjs';
 import { buildDiagnostic, maxDiagnosticBytes, parseDiagnostic } from '../scripts/index-diagnostic.mjs';
 import { emptyQa, qaMatchesStep, qaSummary } from '../scripts/qa-diagnostic.mjs';
 
@@ -17,6 +17,18 @@ function report(tests, startTime = startedAt) {
   return { stats, suites: [{ suites: [{ specs: [{ tests }] }] }], errors: [] };
 }
 const ctx = (key, tests, outcome = 'success', run = identity) => collectQaCheck(key, report(tests), run, outcome);
+
+test('direct GitHub QA is visible independently of another public live test failure', () => {
+  const direct = { title: 'LIVE GitHub Demo explicitly queries MemeDiff independently of Forks',
+    tests: [{ projectName: 'live', status: 'expected', results: [{ status: 'passed' }] }] };
+  const output = { suites: [{ specs: [{ title: 'Market', tests: [sample('live', 'unexpected')] }, direct] }] };
+  assert.equal(githubDemoOutcome(output), 'Passed');
+  direct.tests[0].status = 'skipped';
+  assert.match(githubDemoOutcome(output), /^Skipped/);
+  direct.tests[0].status = 'unexpected';
+  assert.equal(githubDemoOutcome(output), 'Failed');
+  assert.equal(githubDemoOutcome({ suites: [] }), 'Unavailable');
+});
 
 test('historic public import.js HTTP 503 stays a failure after a successful separate run', () => {
   const history = JSON.parse(readFileSync(new URL('../docs/v18-qa.json', import.meta.url)));

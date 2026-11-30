@@ -6,7 +6,7 @@ The monitor uses the official MemeDiff Pages index and GitHub REST. It leaves Pa
 
 | Signal | Evidence and behavior |
 | --- | --- |
-| Consecutive refresh failures | Two or more completed scheduled **index preparation** steps failed since the last successful refresh attempt. Skipped steps make no attempt. A failure elsewhere in Pages does not count. |
+| Consecutive refresh failures | Two or more scheduled attempts failed since the last successful refresh. A failed preparation or an upstream failure reported by the Forks health job counts. Skipped checks and unrelated Pages failures are excluded. |
 | Expiring soon | The official record is in the final six hours of its 48-hour verification window. The 48-hour instant is still in this interval. |
 | Expired | The official record is beyond the 48-hour instant. |
 | Recovery | A newer official verification is published with a matching Pages run, successful index preparation and successful deploy. Old published timestamps and deployment success alone cannot satisfy recovery. |

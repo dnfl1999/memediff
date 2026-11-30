@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       forks_step_outcome: ${{ steps.forks_refresh.outcome }}
+      forks_state: ${{ steps.forks_refresh.outputs.state }}
       forks_diagnostic: ${{ steps.forks_refresh.outputs.diagnostic }}
       unit_qa: ${{ steps.qa.outputs.unit }}
       pre_deploy_qa: ${{ steps.qa.outputs.preDeploy }}
@@ -51,7 +52,7 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: node scripts/update-forks-index.mjs dist/data/forks-index.json
         env:
-          ALLOW_DEPLOYED_FALLBACK: ${{ github.event_name != 'schedule' }}
+          ALLOW_DEPLOYED_FALLBACK: 'true'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -59,12 +60,35 @@ jobs:
           path: qa-results/
           retention-days: 14
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (steps.forks_refresh.outputs.state == 'refreshed' || steps.forks_refresh.outputs.state == 'retained')
         with:
           path: dist
+  forks-health:
+    needs: verify
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.verify.outputs.forks_step_outcome == 'success' || needs.verify.outputs.forks_step_outcome == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check upstream Forks refresh outcome
+        if: needs.verify.outputs.forks_state == 'refreshed' || needs.verify.outputs.forks_state == 'retained'
+        shell: bash
+        env:
+          FORKS_STATE: ${{ needs.verify.outputs.forks_state }}
+        run: |
+          if [ "$FORKS_STATE" = 'retained' ]; then
+            printf '%s\n' 'Forks refresh failed. Pages can publish the validated retained snapshot with its original expiry.' >> "$GITHUB_STEP_SUMMARY"
+            printf '%s\n' '::error title=Forks refresh failed::The Pages artifact uses previously verified records. See the preparation diagnostic.'
+            exit 1
+          fi
+          printf '%s\n' 'Forks upstream refresh confirmed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Reject unverified index preparation
+        if: needs.verify.outputs.forks_state != 'refreshed' && needs.verify.outputs.forks_state != 'retained'
+        run: |
+          printf '%s\n' '::error title=Forks preparation failed::Pages needs a validated index before deployment.'
+          exit 1
   diagnostics:
     if: always() && github.repository == 'dnfl1999/memediff' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
-    needs: [verify, deploy, public-qa]
+    needs: [verify, forks-health, deploy, public-qa]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -111,7 +135,7 @@ jobs:
             printf '::warning::%s\n' "$message"
           fi
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.verify.outputs.forks_state == 'refreshed' || needs.verify.outputs.forks_state == 'retained')
     needs: verify
     runs-on: ubuntu-latest
     permissions:

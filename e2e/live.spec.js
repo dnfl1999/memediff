@@ -144,6 +144,8 @@ test('LIVE GitHub Demo explicitly queries MemeDiff independently of Forks', asyn
  await expect(page.locator('#analyze')).toBeEnabled({timeout:50000});
  const observed=await evidence(responses,diagnostics,info);
  expect(observed.some(row=>row.status===200 && row.url==='https://api.github.com/repos/dnfl1999/memediff')).toBe(true);
+ await expect(page.locator('#status')).toContainText('Live GitHub query complete');
+ await expect(page.locator('#coverage')).toContainText('Commit collection: complete, Release collection: complete.');
  await expect(page.locator('#report-title')).toHaveText('dnfl1999/memediff');
  expect(requests.filter(url=>url.includes('forks-index')||url.includes('dexscreener.com'))).toEqual([]);
 });

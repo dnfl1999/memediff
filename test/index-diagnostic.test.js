@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
 import { buildDiagnostic, diagnosticFile, diagnosticName, forkDiagnostic, maxDiagnosticBytes, parseDiagnostic } from '../scripts/index-diagnostic.mjs';
 import { diagnosticChecksum, readDiagnosticArchive } from '../scripts/index-diagnostic-archive.mjs';
-import { indexURL, monitorClient, observeMonitor } from '../scripts/index-monitor-data.mjs';
+import { indexURL, monitorClient, observeMonitor, runURL } from '../scripts/index-monitor-data.mjs';
 import { renderSummary, syncIssue } from '../scripts/index-monitor-issues.mjs';
 import { emptyQa, qaChecks } from '../scripts/qa-diagnostic.mjs';
 import { OFFICIAL_CA, verifyForksCoin } from '../src/token-data.js';
@@ -127,13 +127,14 @@ const index = (officialAt, operation) => ({schema:2,checkedAt:officialAt,entries
   ...(operation?{operation:{...operation,indexCheckedAt:officialAt}}:{})});
 
 function apiFixture({ scheduledRecord, scheduledArtifact, publicRecord, snapshot = index(oldTime), missingLog = false,
-  blockedList = false, unitOutcome } = {}) {
+  blockedList = false, unitOutcome, scheduledRetained = false } = {}) {
   const calls=[];
   const bundles = new Map([[77,scheduledRecord], [88,publicRecord]].filter(([,value])=>value).map(([id,value])=>[id,archive(value)]));
   const request=async(path,options={})=>{
     calls.push({path,options});
     if(path===indexURL)return snapshot;
     if(path.startsWith('/actions/workflows'))return {workflow_runs:[lastRun,previous,before]};
+    if(path==='/actions/runs/77' && scheduledRetained)return lastRun;
     if(path==='/actions/runs/88')return publishedRun;
     if(path==='/actions/jobs/23/logs') {
       if (missingLog) throw Error('unreachable login credentials');
@@ -141,7 +142,10 @@ function apiFixture({ scheduledRecord, scheduledArtifact, publicRecord, snapshot
     }
     if(path.includes('/jobs?')) {
       const id=Number(path.match(/\/runs\/(\d+)/)[1]);
-      const runJobs=jobs(id===55||id===88?'success':'failure',id===88?'success':'skipped');
+      const retainedDeploy = id === 77 && scheduledRetained;
+      const runJobs=jobs(id===55||id===88||retainedDeploy?'success':'failure',id===88||retainedDeploy?'success':'skipped');
+      if (retainedDeploy) runJobs.push({ name: 'forks-health', conclusion: 'failure',
+        steps: [{ name: 'Check upstream Forks refresh outcome', conclusion: 'failure' }] });
       if (unitOutcome && id === 77) runJobs[0].steps.push({ name: qaChecks.unit.step, conclusion: unitOutcome });
       return {jobs:runJobs};
     }
@@ -168,6 +172,23 @@ test('Monitor prefers a matching latest-attempt artifact and does not fetch untr
   assert.match(renderSummary(seen,'Read-only','No issue change'),/runs\/77\/artifacts\/177/);
   assert.ok(fixture.calls.some(call=>call.options.binary));
   assert.ok(fixture.calls.every(call=>!call.path.includes('example.test')&&!call.path.endsWith('/logs')));
+});
+
+test('a scheduled retained deployment is a site success and a confirmed upstream failure', async () => {
+  const snapshot = index(iso(now - 49 * hour), { runId: '77', outcome: 'retained', at: refreshTime, failure: dns });
+  const health = { lastVerifiedAt: snapshot.checkedAt, official: { verifiedAt: snapshot.checkedAt } };
+  const data = forkDiagnostic({ state: 'retained', health, at: refreshTime, failure: dns, retained: 1 });
+  const fixture = apiFixture({ scheduledRetained: true, scheduledRecord: record({ data, state: 'retained', stages: success }), snapshot });
+  const observed = await observeMonitor(fixture.request, now);
+  assert.equal(observed.schedule.latest.deploy, 'success');
+  assert.equal(observed.schedule.latest.refresh, 'failure');
+  assert.equal(observed.schedule.attempt.evidence, 'diagnostic artifact');
+  assert.equal(observed.schedule.streak, 2);
+  assert.equal(observed.index.state, 'expired');
+  assert.equal(observed.index.verifiedAt, snapshot.checkedAt);
+  assert.equal(observed.index.operation.artifactURL, runURL(77) + '/artifacts/177');
+  assert.equal(observed.recovery, null);
+  assert.match(renderSummary(observed, 'Read-only', 'No issue change'), /Site deploy success · Forks refresh failure/);
 });
 
 test('missing, expired, damaged and mismatched artifacts fall back to logs, then to unavailable',async()=>{

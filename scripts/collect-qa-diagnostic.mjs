@@ -54,11 +54,20 @@ function observedHttp(result, live) {
   return observations;
 }
 
-function* reportTests(suites) {
+function* reportSpecs(suites) {
   for (const suite of suites) {
-    for (const spec of suite.specs ?? []) yield* spec.tests;
-    yield* reportTests(suite.suites ?? []);
+    yield* suite.specs ?? [];
+    yield* reportSpecs(suite.suites ?? []);
   }
+}
+
+export function githubDemoOutcome(report) {
+  const demos = [...reportSpecs(report.suites)].filter(spec => spec.title === 'LIVE GitHub Demo explicitly queries MemeDiff independently of Forks');
+  const test = demos.length === 1 && demos[0].tests.length === 1 ? demos[0].tests[0] : null;
+  if (test?.projectName !== 'live') return 'Unavailable';
+  if (test.status === 'skipped') return 'Skipped. See the live QA evidence for the reason.';
+  if (test.status === 'unexpected') return 'Failed';
+  return test.status === 'expected' && test.results.at(-1)?.status === 'passed' ? 'Passed' : 'Unavailable';
 }
 
 function playwrightResult(report, key) {
@@ -75,7 +84,8 @@ function playwrightResult(report, key) {
   let hasHttpEvidence = false;
   let unexpectedFailure = false;
   let recovered = 0;
-  for (const test of reportTests(report.suites)) {
+  const tests = [...reportSpecs(report.suites)].flatMap(spec => spec.tests);
+  for (const test of tests) {
     const validProject = live ? test.projectName === 'live' : ['desktop', 'mobile'].includes(test.projectName);
     if (!validProject || !Object.hasOwn(outcomes, test.status) || !Array.isArray(test.results) ||
         (!test.results.length && test.status !== 'skipped')) throw new Error('Invalid Playwright test result.');
@@ -135,16 +145,22 @@ async function collect(group, env) {
     if (stage !== group) continue;
     const outcome = env[`QA_${key.toUpperCase()}_OUTCOME`];
     let check = emptyQa(outcome === 'skipped' ? 'skipped' : 'unavailable', record);
+    let githubDemo = 'Unavailable';
     if (['success', 'failure'].includes(outcome)) {
       try {
         const path = reports[key];
         if ((await stat(path)).size > maxReportBytes) throw new Error('Report exceeds its size limit.');
-        check = collectQaCheck(key, JSON.parse(await readFile(path, 'utf8')), record, outcome);
+        const report = JSON.parse(await readFile(path, 'utf8'));
+        check = collectQaCheck(key, report, record, outcome);
+        if (key === 'publicLive') githubDemo = githubDemoOutcome(report);
       } catch {
         console.warn(`::warning::${qaChecks[key].label} diagnostic evidence is unavailable. See the test step and browser QA artifact.`);
       }
     }
     await appendFile(env.GITHUB_OUTPUT, `${key}=${JSON.stringify(check)}\n`);
+    if (key === 'publicLive' && env.GITHUB_STEP_SUMMARY) {
+      await appendFile(env.GITHUB_STEP_SUMMARY, `### Public GitHub analysis\n\nDirect GitHub demo: ${githubDemo}\n`);
+    }
   }
 }
 

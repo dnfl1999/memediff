@@ -197,7 +197,7 @@ To test the public site, set `E2E_BASE_URL=https://dnfl1999.github.io/memediff/`
 
 ## Deployment
 
-GitHub Pages uses GitHub Actions. The workflow runs unit tests and Linux Chromium desktop/mobile tests before preparing the Forks index and deploying `dist/` from main. A failed scheduled refresh preserves the published site. Code and manual deploys can reuse the validated published index with its prior timestamps. The workflow then runs mocked and live API tests against the public URL. Live QA tests automatic analysis when the observed CA is Fresh, checks the blocked path when the record is no longer Fresh, and exercises the 48-hour expiry guard with the browser clock controlled and the actual published index. Reports, downloads and screenshots are retained as Actions artifacts for 14 days. [Pages workflow](.github/workflows/pages.yml) · [Index operation](docs/DISCOVERY.md)
+GitHub Pages uses GitHub Actions. The workflow runs unit tests and Linux Chromium desktop/mobile tests before preparing the Forks index and deploying `dist/` from main. A validated published index can be retained during an upstream outage with its original verification timestamps. The Forks health job reports the upstream failure independently of deployment and public QA. Live QA checks the direct GitHub demo, verified CA analysis and the 48-hour expiry guard. Reports, downloads and screenshots are retained as Actions artifacts for 14 days. [Pages workflow](.github/workflows/pages.yml) · [Index operation](docs/DISCOVERY.md)
 
 The repository administration helper checks the authenticated account is `dnfl1999`. Its default `inspect` action is read-only. It uses existing Git credentials in memory and does not create login sessions or tokens.
 

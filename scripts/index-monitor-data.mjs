@@ -124,7 +124,12 @@ const withinRun = (at, run) => utcMillis(at) >= startedAt(run) && utcMillis(at) 
 function refreshStep(jobs) {
   const verify = jobs.find(job => job.name === 'verify');
   const step = verify?.steps?.find(step => refreshSteps.has(step.name));
-  return { jobId: verify?.id, state: ['failure', 'success'].includes(step?.conclusion) ? step.conclusion : 'not-run' };
+  const health = jobs.find(job => job.name === 'forks-health');
+  const upstream = health?.steps?.find(step => step.name === 'Check upstream Forks refresh outcome');
+  const preparation = step?.conclusion;
+  const conclusion = health && preparation === 'success' ? upstream?.conclusion : preparation;
+  return { jobId: verify?.id, preparation, hasHealthCheck: Boolean(health),
+    state: ['failure', 'success'].includes(conclusion) ? conclusion : 'not-run' };
 }
 
 async function readJobs(request, id) {
@@ -149,9 +154,10 @@ function matchesRun(record, run, jobs) {
           [check.startedAt, check.completedAt].some(at => at !== null && !withinRun(at, run))) return false;
     }
   }
-  const step = refreshStep(jobs).state;
-  if (step === 'failure') return record.forks.state === 'failed';
-  if (step === 'success') return record.forks.state === 'refreshed' || (record.forks.state === 'retained' && run.event !== 'schedule');
+  const step = refreshStep(jobs);
+  if (step.state === 'failure') return record.forks.state === (step.preparation === 'failure' ? 'failed' : 'retained');
+  if (step.state === 'success') return record.forks.state === 'refreshed' ||
+    (!step.hasHealthCheck && record.forks.state === 'retained' && run.event !== 'schedule');
   return false;
 }
 
@@ -196,10 +202,11 @@ async function scheduledHealth(request, now) {
     for (const run of runs) {
       const current = { id: String(run.id), at: Number.isFinite(utcMillis(run.updated_at)) ? run.updated_at : run.created_at,
         conclusion: ['success','failure','cancelled','timed_out','skipped','neutral','action_required','stale','startup_failure'].includes(run.conclusion) ? run.conclusion : 'unknown' };
-      if (!latest) latest = { ...current, refresh: 'unknown' };
+      if (!latest) latest = { ...current, refresh: 'unknown', deploy: 'unavailable' };
       const jobs = await readJobs(request, current.id);
       const step = refreshStep(jobs);
-      if (latest.id === current.id) latest.refresh = step.state;
+      current.deploy = diagnosticStage(jobs.find(job => job.name === 'deploy')?.conclusion ?? 'skipped');
+      if (latest.id === current.id) latest = { ...current, refresh: step.state };
       if (step.state === 'not-run') continue;
       if (!attempt) {
         const diagnostic = step.state === 'failure' ? await scheduledFailure(request, run, jobs, step, now) : {};
@@ -221,7 +228,8 @@ async function publishedEvidence(request, index, now) {
     const run = await request(`/actions/runs/${id}`, { label: 'Published verification run' });
     if (!knownRun(run) || String(run.id) !== id || !withinRun(index.operation.at, run)) return { index, recovery: null };
     const jobs = await readJobs(request, id);
-    if (refreshStep(jobs).state !== 'success' || !jobs.some(job => job.name === 'deploy' && job.conclusion === 'success')) return { index, recovery: null };
+    const step = refreshStep(jobs);
+    if (step.preparation !== 'success' || !jobs.some(job => job.name === 'deploy' && job.conclusion === 'success')) return { index, recovery: null };
     const diagnostic = await pagesDiagnostic(request, run, jobs, now);
     const forks = diagnostic?.record.forks;
     const matchesIndex = forks?.state === index.operation.outcome && forks.officialVerifiedAt === index.verifiedAt &&
@@ -230,7 +238,7 @@ async function publishedEvidence(request, index, now) {
     if (matchesIndex) {
       index = { ...index, operation: { ...index.operation, failure: forks.failure, artifactURL: diagnostic.url, qa: diagnostic.record.qa } };
     }
-    const recovered = index.operation.outcome === 'refreshed' && index.verified > 0 && withinRun(index.verifiedAt, run);
+    const recovered = index.operation.outcome === 'refreshed' && step.state === 'success' && index.verified > 0 && withinRun(index.verifiedAt, run);
     const recovery = recovered ? { id, verifiedAt: index.verifiedAt, indexCheckedAt: index.checkedAt,
       ...(matchesIndex ? { artifactURL: diagnostic.url } : {}) } : null;
     return { index, recovery };
