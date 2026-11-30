@@ -19,6 +19,17 @@
 
 피드백은 안내를 보낸 채널의 답장이나 관찰 종료 시 구두 응답으로 받을 수 있습니다. 이미 GitHub 계정을 가진 참여자는 원할 경우 전용 이슈를 사용할 수 있습니다. GitHub 요청 제한이 발생하면 **제한으로 중단**이라고 기록하고 샘플은 계속 볼 수 있게 안내합니다. 샘플로 전환한 세션은 직접 분석 완료로 계산하지 않습니다. [선택 사항인 GitHub 피드백 양식](https://github.com/dnfl1999/memediff/issues/new?template=feedback.md)
 
+### 과제 직후 질문
+
+1. What decision or task brought you to MemeDiff?
+2. Did you find the information and evidence you needed? What was missing?
+3. What would make you return another day?
+4. Which step or feature should we improve first?
+5. Would a tailored report help with that task? What would it need to include?
+6. Would you consider paying for that report? If so, what range and frequency would make sense?
+
+마지막 질문은 선택 사항입니다. 관측한 완료, 재사용 의향, 실제 재사용, 지불 의사를 구분해서 기록합니다. 별도 설문 서비스와 신규 개인정보 수집은 별도 승인 사항입니다.
+
 ### 건별 기록 양식
 
 참여 동의가 확인된 건에 임의 코드 `P01`을 부여합니다. 참가자 이름·연락처·지갑·개인 저장소를 공유 문서에 남기지 않습니다. 두 번째 실제 이용이 확인되면 같은 코드에 날짜를 기록합니다. 모르는 항목은 `Unknown`으로 둡니다.
