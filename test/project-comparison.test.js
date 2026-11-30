@@ -34,3 +34,15 @@ test('a confirmed exhausted quota stops collection before the second project', a
   assert.deepEqual(calls, ['fixture/a']);
   assert.match(result.projects[1].error, /no remaining requests/);
 });
+
+test('a provider throttle on the first repository blocks the second request', async () => {
+  const calls = [];
+  const read = async (repo, token, {onRateLimit}) => {
+    calls.push(repo);
+    onRateLimit('GitHub API rate limit or access denied (429). Retry time unavailable.');
+    throw new Error('GitHub returned HTTP 429.');
+  };
+  const result = await compareProjects('fixture/a', 'fixture/b', {now, read});
+  assert.deepEqual(calls, ['fixture/a']);
+  assert.match(result.projects[1].error, /rate limit/);
+});

@@ -1,28 +1,45 @@
-import { formatDate } from './format.js';
 import { isGitBranch, parseRepo, parseToken, summarize, inWindow, DAY } from './core.js';
+import { githubQuota } from './github-quota.js';
 const API = 'https://api.github.com';
 const MAX_GIT_TIME = Date.UTC(2100, 0, 1) - 1000;
+const METADATA_TTL = 60_000;
+const METADATA_LIMIT = 16;
+const repositoryCaches = new WeakMap();
 const apiTime = time => new Date(time).toISOString().replace('.000Z', 'Z');
 export const isCommitProcessingTimeout = message => message === 'The request is taking too long to process.';
-export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch, now = Date.now(), signal } = {}) {
+export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch, now = Date.now(), signal,
+  reuseRepositoryMetadata = false, onRateLimit } = {}) {
   const requested = parseRepo(repoInput), token = parseToken(tokenInput);
   if (!Number.isSafeInteger(now) || now < 30 * DAY || now > MAX_GIT_TIME) throw new Error('The observation dates fall outside the range supported by the GitHub commits API.');
   const evidence = [], warnings = [];
-  let remaining = null, commitRetryUsed = false, limited = false;
+  let remaining = null, commitRetryUsed = false, limitError = null;
+  function markLimited(message) {
+    limitError = new Error(message);
+    onRateLimit?.(message);
+    return limitError;
+  }
   async function request(path, isCommitList = false, retrying = false) {
+    if (limitError) throw limitError;
     const url = API + path;
     if (!retrying) evidence.push(url);
     let r;
     try { r = await fetcher(url, { headers: { Accept: 'application/vnd.github+json' }, signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); }
     catch (e) { if (signal?.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.'); throw new Error('Could not connect to GitHub. Check your network connection.'); }
-    remaining = r.headers.get('x-ratelimit-remaining') ?? remaining;
+    const quota = githubQuota(r.headers);
+    if (quota.remaining !== null) remaining = String(quota.remaining);
+    if (quota.remaining === 0 && r.status !== 403 && r.status !== 429) {
+      markLimited('GitHub API request quota exhausted. ' + quota.guidance);
+    }
     if (!r.ok) {
       if (r.status === 403 || r.status === 429) {
-        limited = true;
-        const reset = Number(r.headers.get('x-ratelimit-reset'));
-        const retry = r.headers.get('retry-after');
-        throw new Error(`GitHub API rate limit or access denied (${r.status}). ${retry ? `Retry after ${retry} seconds.` : reset ? `Retry after ${formatDate(reset * 1000)}.` : 'Please try again later.'}`);
+        const prefix = 'GitHub API rate limit or access denied (' + r.status + '). ';
+        if (r.status === 429 || quota.remaining === 0 || quota.hasRetry) throw markLimited(prefix + quota.guidance);
+        const body = await r.json().catch(() => null);
+        if (/rate limit/i.test(body?.message ?? '')) throw markLimited(prefix + quota.guidance);
+        if (quota.remaining !== null) throw new Error('GitHub denied the request (403). Check repository visibility and API access.');
+        throw new Error(prefix + quota.guidance);
       }
+      if (r.status === 401) throw new Error('GitHub requested authentication (401). Use a public repository.');
       if (r.status === 404) throw new Error('Public repository not found (404). Check the address and whether the repository is public.');
       if (r.status === 409 && isCommitList) {
         const body = await r.json().catch(() => null);
@@ -43,14 +60,35 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
       }
       throw new Error(`GitHub response error (${r.status}). Please try again later.`);
     }
-    return { data: await r.json(), next: /rel="next"/.test(r.headers.get('link') || '') };
+    let data;
+    try { data = await r.json(); }
+    catch { throw new Error('GitHub returned an unreadable response.'); }
+    return { data, next: /rel="next"/.test(r.headers.get('link') || '') };
   }
-  const { data: info } = await request(`/repos/${requested}`);
-  if (!info.full_name || info.private) throw new Error('Invalid public repository metadata.');
+  let cache = null;
+  if (reuseRepositoryMetadata) {
+    if (!repositoryCaches.has(fetcher)) repositoryCaches.set(fetcher, new Map());
+    cache = repositoryCaches.get(fetcher);
+  }
+  const metadataPath = '/repos/' + requested;
+  const entry = cache?.get(requested);
+  const age = entry ? now - entry.at : Infinity;
+  const reused = age >= 0 && age < METADATA_TTL;
+  const info = reused ? entry.info : (await request(metadataPath)).data;
+  if (reused) {
+    evidence.push(API + metadataPath);
+    warnings.push('Repository metadata was reused from the last 60 seconds. Activity uses the current query.');
+  }
+  if (!info?.full_name || info.private) throw new Error('Invalid public repository metadata.');
   const repo = parseRepo(info.full_name);
   const branch = info.default_branch || null;
   const emptyWithoutBranch = info.size === 0 && !branch;
   if (!emptyWithoutBranch && !isGitBranch(branch)) throw new Error('GitHub returned an invalid default branch.');
+  if (cache && !reused && !limitError) {
+    cache.delete(requested);
+    cache.set(requested, { info, at: now });
+    if (cache.size > METADATA_LIMIT) cache.delete(cache.keys().next().value);
+  }
   const until = new Date(now).toISOString(), since = new Date(now - 30 * DAY).toISOString();
   async function pages(path, limit, allowEmptyRepository = false, query = {}) {
     const data = [];
@@ -73,8 +111,11 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
   // then enforce the exact inclusive milliseconds used in local snapshots and exports.
   const commitsQuery = { sha: branch, since: apiTime(Math.floor((now - 30 * DAY) / 1000) * 1000), until: apiTime(Math.ceil(now / 1000) * 1000) };
   const cs = emptyWithoutBranch ? { data: [], complete: true } : await pages(`/repos/${repo}/commits`, 10, true, commitsQuery);
-  const rs = limited ? { data: [], complete: false } : await pages(`/repos/${repo}/releases`, 5);
-  if (limited && !evidence.some(url => url.includes('/releases?'))) warnings.push('GitHub release lookup was deferred after an API limit or access denial.');
+  const rs = limitError ? { data: [], complete: false } : await pages(`/repos/${repo}/releases`, 5);
+  if (limitError && !evidence.some(url => url.includes('/releases?'))) {
+    if (!warnings.includes(limitError.message)) warnings.push(limitError.message);
+    warnings.push('GitHub release lookup was deferred.');
+  }
   const commits = [...new Map(cs.data.filter(c => inWindow(c.commit?.committer?.date, now, 30)).map(c => [c.sha, { sha: c.sha, date: c.commit?.committer?.date, message: String(c.commit?.message || '').split('\n')[0].slice(0,240), author: c.author?.login || null, url: `https://github.com/${repo}/commit/${c.sha}` }])).values()];
   const releases = [...new Map(rs.data.map(r => [r.id, r])).values()]
     .filter(r => !r.draft && inWindow(r.published_at, now, 30))

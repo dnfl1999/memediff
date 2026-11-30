@@ -49,6 +49,7 @@ function observation(report, previous = null) {
   const window = rollingActivity(report, 30);
   const totals = report?.metrics?.[30];
   if (!window || window.durationMs <= 0 || !totals || report.source !== 'github-live') return null;
+  if (!report.coverage.commits && !report.coverage.releases && totals.commits === 0 && totals.releases === 0) return null;
   return {
     repo: report.repo,
     branch: report.branch,

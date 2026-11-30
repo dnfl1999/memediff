@@ -1,5 +1,5 @@
 import { parseRepo, parseToken } from './core.js';
-import { formatDate } from './format.js';
+import { githubQuota } from './github-quota.js';
 
 export async function searchRepositories(input, { fetcher = fetch, signal } = {}) {
   const query = String(input).trim();
@@ -9,8 +9,7 @@ export async function searchRepositories(input, { fetcher = fetch, signal } = {}
   try { response = await fetcher(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer', headers: {Accept:'application/vnd.github+json'} }); }
   catch { throw new Error(signal?.aborted ? 'Search timed out or was canceled.' : 'Could not reach GitHub search. Check your network connection.'); }
   if ([403,429].includes(response.status)) {
-    const reset = Number(response.headers.get('x-ratelimit-reset')), retry = response.headers.get('retry-after');
-    throw new Error(`GitHub search is limited or access was denied (${response.status}). ${retry ? `Retry after ${retry} seconds.` : reset ? `Retry after ${formatDate(reset*1000)}.` : 'Please try again later.'}`);
+    throw new Error('GitHub search is limited or access was denied (' + response.status + '). ' + githubQuota(response.headers).guidance);
   }
   if (!response.ok) throw new Error(`GitHub search failed (${response.status}). Try a repository URL directly.`);
   let data;

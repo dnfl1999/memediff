@@ -28,7 +28,7 @@ const recordWatchlist = bindWatchlist($('watchlist'), {
     input.value = repo;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     $('token').value = '';
-    return runDirectAnalysis();
+    return runDirectAnalysis({ reuseRepositoryMetadata: false });
   }
 });
 bindProjectComparison($('compare-projects'), {
@@ -114,6 +114,11 @@ function render() {
   $('description').textContent = report.description;
   $('token-note').textContent = report.token ? `User-supplied token: ${report.token} · Repository association and mint existence are not verified` : 'No token address recorded · This report analyzes repository activity only.';
   $('warnings').replaceChildren(...report.warnings.map(w => el('p', w, 'warning')));
+  if (!report.coverage.commits || !report.coverage.releases) {
+    const fallback = el('a', 'Open a recorded sample', 'sample-source');
+    fallback.href = '#samples';
+    $('warnings').append(fallback);
+  }
   const m = report.metrics[days];
   const activity = rollingActivity(report, days);
   const duration = activity ? observedDuration(activity.durationMs) : 'Unknown';
@@ -170,7 +175,7 @@ function openCollectedReport(snapshot, selectedDays) {
   $('report-title').focus();
   return true;
 }
-export async function analyzeRepository(repoInput, tokenInput = '', { trackDirect = false } = {}) {
+export async function analyzeRepository(repoInput, tokenInput = '', { trackDirect = false, reuseRepositoryMetadata = false } = {}) {
   let repo, token;
   try { repo = parseRepo(repoInput); token = parseToken(tokenInput); } catch(e) { status(e.message, true); return false; }
   if (controller) return;
@@ -182,7 +187,7 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
   $('report').hidden = true; status('Collecting public GitHub evidence…');
   if (trackDirect) recordAnalysis('analysis_start', 'github');
   try {
-    const snapshot = await fetchReport(repo, token, { signal: controller.signal });
+    const snapshot = await fetchReport(repo, token, { signal: controller.signal, reuseRepositoryMetadata: reuseRepositoryMetadata && !token });
     status(`Live GitHub query complete · API requests remaining: ${snapshot.remaining ?? 'unknown'}`);
     presentReport(snapshot);
     if (trackDirect) {
@@ -200,10 +205,10 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
   }
   finally { clearTimeout(timer); controller = null; lockAnalysis(externalLock); $('cancel').hidden = true; }
 }
-async function runDirectAnalysis() {
+async function runDirectAnalysis({ reuseRepositoryMetadata = true } = {}) {
   if (externalLock || controller) return null;
   $('token-result').hidden = true;
-  const success = await analyzeRepository($('repo').value, $('token').value, { trackDirect: true });
+  const success = await analyzeRepository($('repo').value, $('token').value, { trackDirect: true, reuseRepositoryMetadata });
   if (success) $('report-title').focus();
   return success;
 }

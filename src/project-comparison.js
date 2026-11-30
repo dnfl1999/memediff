@@ -8,19 +8,21 @@ export async function compareProjects(first, second, { now = Date.now(), signal,
 
   async function observe(repo) {
     signal?.throwIfAborted();
+    let rateLimit;
     try {
-      const report = await read(repo, '', { now, signal });
-      return { repo, report };
+      const report = await read(repo, '', { now, signal, reuseRepositoryMetadata: true,
+        onRateLimit: message => { rateLimit = message; } });
+      return { repo, report, rateLimit };
     } catch (error) {
       if (signal?.aborted) throw error;
-      return { repo, error: error.message };
+      return { repo, error: error.message, rateLimit };
     }
   }
 
   const left = await observe(a);
   if (left.report?.repo === b) throw new Error('Both inputs resolve to the same GitHub repository.');
-  const right = left.report?.remaining === '0'
-    ? { repo: b, error: 'GitHub reported no remaining requests after the first collection.' }
+  const right = left.rateLimit || left.report?.remaining === '0'
+    ? { repo: b, error: left.rateLimit ?? 'GitHub reported no remaining requests after the first collection.' }
     : await observe(b);
   if (left.report && left.report.repo === right.report?.repo) {
     throw new Error('Both inputs resolve to the same GitHub repository.');

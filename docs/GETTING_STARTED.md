@@ -38,6 +38,8 @@ Use **Compare GitHub Projects** to query two different public repositories again
 
 The Forks index is limited and dated. Scheduled refresh is attempted every six hours; GitHub may delay or disable scheduled runs. Associations older than 48 hours are not automatically used. A missing entry does not prove no relationship exists. Source errors, throttling and timeout are shown without automatic retries. Browser JavaScript cannot reliably distinguish a CORS denial from a general network failure; that ambiguity is stated.
 
+MemeDiff can reuse public repository metadata for up to 60 seconds in the current tab. Each new observation queries activity. A confirmed exhausted GitHub quota stops the remaining collection, and the retry time is shown when GitHub provides it. Recorded samples are available while live collection is incomplete.
+
 Read [FAQ](FAQ.md) and [data sources](DISCOVERY.md). Share feedback on what helped, where analysis was hard, or any error you saw. Redact secrets and personal data before submitting. [Feedback form](https://github.com/dnfl1999/memediff/issues/new?template=feedback.md)
 
 ## Compare a downloaded JSON report
