@@ -6,11 +6,11 @@ export function isGitBranch(value) {
 }
 export function parseRepo(value) {
   let input = String(value).trim();
-  if (input.startsWith('https://')) {
-    let u;
-    try { u = new URL(input); } catch { throw new Error('Enter a valid GitHub repository URL.'); }
-    if (u.hostname !== 'github.com' || u.port || u.username || u.password || u.search || u.hash) throw new Error('Use https://github.com/owner/repo without credentials, query parameters or fragments.');
-    input = u.pathname.replace(/^\//, '').replace(/\/$/, '');
+  if (/^https:\/\//i.test(input)) {
+    // Check the raw path before URL parsing can discard dot segments or normalize separators.
+    const match = /^https:\/\/github\.com\/([a-z0-9-]+\/[a-z0-9_.-]+)\/?$/i.exec(input);
+    if (!match) throw new Error('Use https://github.com/owner/repo without credentials, query parameters, fragments or subpaths.');
+    input = match[1];
   }
   input = input.replace(/\.git$/, '');
   const parts = input.split('/');

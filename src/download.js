@@ -1,7 +1,7 @@
 import { el } from './report-dom.js';
 import { recordReportDownload } from './analytics.js';
 
-export function downloadBlob(blob, filename) {
+export function downloadBlob(blob, filename, { trackReport = true } = {}) {
   const url = URL.createObjectURL(blob);
   const anchor = el('a');
   anchor.href = url;
@@ -9,8 +9,8 @@ export function downloadBlob(blob, filename) {
   try {
     document.body.append(anchor);
     anchor.click();
-    if (blob.type === 'image/png') recordReportDownload('png');
-    if (blob.type === 'application/json') recordReportDownload('json');
+    if (trackReport && blob.type === 'image/png') recordReportDownload('png');
+    if (trackReport && blob.type === 'application/json') recordReportDownload('json');
   } finally {
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);

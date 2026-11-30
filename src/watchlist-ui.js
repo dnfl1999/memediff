@@ -1,7 +1,9 @@
 import { formatDate } from './format.js';
 import { observedCount } from './period-evidence.js';
 import { el, link } from './report-dom.js';
-import { addWatchedRepo, readWatchlist, recordWatchedObservation, removeWatchedRepo, WATCHLIST_KEY } from './watchlist.js';
+import { downloadBlob } from './download.js';
+import { addWatchedRepo, exportWatchlist, importWatchlist, MAX_WATCHLIST_BACKUP_BYTES, readWatchlist,
+  recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, WATCHLIST_KEY } from './watchlist.js';
 
 function activity(entry) {
   const commits = `${observedCount(entry.commits, entry.commitsComplete)} ${entry.commits === 1 ? 'commit' : 'commits'}`;
@@ -15,7 +17,15 @@ export function bindWatchlist(root, { currentReport, analyze }) {
   const input = form.querySelector('input');
   const status = root.querySelector('[role="status"]');
   const list = root.querySelector('ul');
+  const backup = root.querySelector('#watchlist-export');
+  const restore = root.querySelector('#watchlist-import');
+  const backupFile = root.querySelector('#watchlist-file');
   let busy = false;
+
+  async function update(operation) {
+    const locks = window.navigator?.locks;
+    return locks ? locks.request(WATCHLIST_KEY, operation) : operation();
+  }
 
   function say(text, error = false) {
     status.textContent = text;
@@ -28,13 +38,16 @@ export function bindWatchlist(root, { currentReport, analyze }) {
       const entries = readWatchlist(localStorage);
       list.replaceChildren(...entries.map(watchedItem));
       if (!entries.length) list.append(el('li', 'Your watchlist is empty.', 'small'));
+      if (backup) backup.disabled = !entries.length;
     } catch {
       list.replaceChildren();
+      if (backup) backup.disabled = true;
       say('Could not read the watchlist in this browser.', true);
     }
   }
 
-  function watchedItem({ repo, last }) {
+  function watchedItem({ repo, last: stored }) {
+    const last = savedWatchlistObservation(stored);
     const item = el('li');
     const name = el('h3');
     name.append(link(repo, `https://github.com/${repo}`));
@@ -47,6 +60,8 @@ export function bindWatchlist(root, { currentReport, analyze }) {
         const { change } = last;
         item.append(el('p', `Observed after ${formatDate(change.previousAt)} · ${activity(change)}${change.clipped ? ' · Earlier dates are outside the current collection' : ''}`, 'small watchlist-change'));
       }
+    } else if (stored) {
+      item.append(el('p', 'Saved observation unavailable. Analyze again to update it.', 'small'));
     } else {
       item.append(el('p', 'Run an analysis to save the first observation.', 'small'));
     }
@@ -64,7 +79,7 @@ export function bindWatchlist(root, { currentReport, analyze }) {
         const result = await analyze(repo);
         if (result === null) say('Wait for the current analysis or cancel it before proceeding.', true);
         else if (!result) say('Analysis did not complete. Check the status by the GitHub input.', true);
-        else if (!status.classList.contains('error')) say(`Analysis complete for ${repo}.`);
+        else if (!status.classList.contains('error')) say(`Analysis complete for ${currentReport()?.repo ?? repo}.`);
       } finally {
         busy = false;
         render();
@@ -73,9 +88,9 @@ export function bindWatchlist(root, { currentReport, analyze }) {
     const remove = el('button', 'Remove');
     remove.type = 'button';
     remove.setAttribute('aria-label', `Remove ${repo}`);
-    remove.addEventListener('click', () => {
+    remove.addEventListener('click', async () => {
       try {
-        removeWatchedRepo(localStorage, repo);
+        await update(() => removeWatchedRepo(localStorage, repo));
         render();
         say(`Removed ${repo}.`);
         input.focus();
@@ -92,11 +107,12 @@ export function bindWatchlist(root, { currentReport, analyze }) {
   window.addEventListener('storage', event => {
     if (event.key === WATCHLIST_KEY || event.key === null) render();
   });
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
+    const value = input.value;
     try {
-      const repo = addWatchedRepo(localStorage, input.value, currentReport());
-      input.value = '';
+      const repo = await update(() => addWatchedRepo(localStorage, value, currentReport()));
+      if (input.value === value) input.value = '';
       render();
       say(`Added ${repo}.`);
     } catch (error) {
@@ -104,11 +120,36 @@ export function bindWatchlist(root, { currentReport, analyze }) {
     }
   });
 
-  return (requestedRepo, report) => {
+  backup?.addEventListener('click', () => {
     try {
-      if (recordWatchedObservation(localStorage, requestedRepo, report)) render();
+      const blob = new Blob([exportWatchlist(localStorage)], { type: 'application/json' });
+      downloadBlob(blob, 'memediff-watchlist.json', { trackReport: false });
+      say('Watchlist backup requested.');
     } catch {
-      say('Could not save the last observation to the watchlist.', true);
+      say('Could not export the watchlist in this browser.', true);
+    }
+  });
+  restore?.addEventListener('click', () => backupFile.click());
+  backupFile?.addEventListener('change', async () => {
+    const [file] = backupFile.files;
+    backupFile.value = '';
+    if (!file) return;
+    try {
+      if (file.size > MAX_WATCHLIST_BACKUP_BYTES) throw new Error('Choose a watchlist JSON file up to 16 KiB.');
+      const text = await file.text();
+      const { added, existing } = await update(() => importWatchlist(localStorage, text));
+      render();
+      say(`Added ${added} · Already on watchlist ${existing}.`);
+    } catch (error) {
+      say(error instanceof DOMException ? 'Could not read or save the watchlist file.' : error.message, true);
+    }
+  });
+
+  return async (requestedRepo, report) => {
+    try {
+      if (await update(() => recordWatchedObservation(localStorage, requestedRepo, report))) render();
+    } catch (error) {
+      say(error instanceof DOMException ? 'Could not save the last observation to the watchlist.' : error.message, true);
     }
   };
 }

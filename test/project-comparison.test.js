@@ -27,6 +27,16 @@ test('normalized duplicates and canonical aliases do not make redundant queries'
   assert.equal(calls, 1);
 });
 
+test('a rename during collection cannot compare one GitHub repository against itself', async () => {
+  const calls = [];
+  const read = async (repo, token, options) => {
+    calls.push([repo, options.reuseRepositoryMetadata]);
+    return { repo, repositoryId: 742 };
+  };
+  await assert.rejects(compareProjects('fixture/old-name', 'fixture/new-name', { now, read }), /same GitHub/);
+  assert.deepEqual(calls, [['fixture/old-name', undefined], ['fixture/new-name', undefined]]);
+});
+
 test('a confirmed exhausted quota stops collection before the second project', async () => {
   const calls = [];
   const read = async repo => { calls.push(repo); return {repo, remaining: '0'}; };

@@ -1,14 +1,37 @@
-import { parseRepo, utcMillis } from './core.js';
-import { rollingActivity } from './activity-rate.js';
+import { isGitBranch, parseRepo, utcMillis } from './core.js';
+import { hasActivityObservation, rollingActivity } from './activity-rate.js';
 
 export const WATCHLIST_KEY = 'memediff:watchlist:v1';
 export const MAX_WATCHLIST = 12;
+export const MAX_WATCHLIST_BACKUP_BYTES = 16 * 1024;
 const measurement = (count, complete) => complete || count > 0 ? count : null;
+const validId = value => Number.isSafeInteger(value) && value > 0;
+const validCount = (value, complete) => typeof complete === 'boolean' &&
+  (complete || value !== null ? Number.isSafeInteger(value) && value >= 0 : true);
+
+function validMeasurements(value) {
+  return validCount(value.commits, value.commitsComplete) && validCount(value.releases, value.releasesComplete);
+}
+
+function canonicalName(value) {
+  try { return typeof value === 'string' && parseRepo(value) === value; }
+  catch { return false; }
+}
+
+export function savedWatchlistObservation(value) {
+  if (!value || !canonicalName(value.repo) || !Number.isFinite(utcMillis(value.observedAt)) ||
+      (value.branch !== null && !isGitBranch(value.branch)) || !validMeasurements(value)) return null;
+  const change = value.change;
+  const previousTime = utcMillis(change?.previousAt);
+  const validChange = previousTime < utcMillis(value.observedAt) &&
+    (change.differentSource === true || (typeof change.clipped === 'boolean' && validMeasurements(change)));
+  return { ...value, repositoryId: validId(value.repositoryId) ? value.repositoryId : null, change: validChange ? change : null };
+}
 
 export function readWatchlist(storage) {
   const entries = JSON.parse(storage.getItem(WATCHLIST_KEY) ?? '[]');
   if (!Array.isArray(entries) || entries.length > MAX_WATCHLIST ||
-      entries.some(entry => typeof entry?.repo !== 'string' || parseRepo(entry.repo) !== entry.repo) ||
+      entries.some(entry => !canonicalName(entry?.repo)) ||
       new Set(entries.map(entry => entry.repo)).size !== entries.length) {
     throw new Error('Could not read the saved watchlist.');
   }
@@ -29,7 +52,8 @@ function observedAfter(rows, previousTime, window) {
 function observedChange(previous, report, window) {
   const earlier = utcMillis(previous?.observedAt);
   if (!Number.isFinite(earlier) || earlier >= window.end) return null;
-  if (previous.repo !== report.repo || previous.branch !== report.branch) {
+  const linkedIdentity = previous.repositoryId !== null && previous.repositoryId === report.repositoryId;
+  if ((!linkedIdentity && previous.repo !== report.repo) || previous.branch !== report.branch) {
     return { previousAt: previous.observedAt, differentSource: true };
   }
   const clipped = earlier < window.start;
@@ -48,10 +72,10 @@ function observedChange(previous, report, window) {
 function observation(report, previous = null) {
   const window = rollingActivity(report, 30);
   const totals = report?.metrics?.[30];
-  if (!window || window.durationMs <= 0 || !totals || report.source !== 'github-live') return null;
-  if (!report.coverage.commits && !report.coverage.releases && totals.commits === 0 && totals.releases === 0) return null;
+  if (!window || window.durationMs <= 0 || !totals || report.source !== 'github-live' || !hasActivityObservation(report)) return null;
   return {
     repo: report.repo,
+    repositoryId: report.repositoryId ?? null,
     branch: report.branch,
     observedAt: report.fetchedAt,
     commits: measurement(totals.commits, report.coverage.commits),
@@ -80,16 +104,45 @@ export function removeWatchedRepo(storage, repo) {
 
 export function recordWatchedObservation(storage, requestedRepo, report) {
   const entries = readWatchlist(storage);
-  let changed = false;
-  const next = entries.map(entry => {
-    if (entry.repo !== requestedRepo && entry.repo !== report.repo) return entry;
-    const lastTime = utcMillis(entry.last?.observedAt);
-    if (lastTime >= utcMillis(report.fetchedAt)) return entry;
-    const last = observation(report, entry.last);
-    if (!last) return entry;
-    changed = true;
-    return { ...entry, last };
-  });
-  if (changed) save(storage, next);
-  return changed;
+  const identity = validId(report.repositoryId) ? report.repositoryId : null;
+  const related = entries.map(entry => ({ entry, last: savedWatchlistObservation(entry.last) }))
+    .filter(({ entry, last }) => entry.repo === requestedRepo || entry.repo === report.repo ||
+      (identity !== null && last?.repositoryId === identity) || (last?.repositoryId === null && last.repo === report.repo));
+  if (!related.length) return false;
+  const existing = related.map(row => row.last).filter(Boolean);
+  if (identity !== null && existing.some(last => last.repositoryId !== null && last.repositoryId !== identity)) {
+    throw new Error('GitHub resolved this name to a different repository. The saved watchlist observation was kept.');
+  }
+  const newest = existing.sort((a, b) => utcMillis(b.observedAt) - utcMillis(a.observedAt))[0];
+  if (utcMillis(newest?.observedAt) >= utcMillis(report.fetchedAt)) return false;
+  const last = observation(report, newest);
+  if (!last) return false;
+  const aliases = new Set(related.map(row => row.entry));
+  const first = related[0].entry;
+  save(storage, entries.filter(entry => entry === first || !aliases.has(entry))
+    .map(entry => entry === first ? { repo: report.repo, last } : entry));
+  return true;
+}
+
+export function exportWatchlist(storage) {
+  return JSON.stringify({ schema: 1, repositories: readWatchlist(storage).map(entry => entry.repo) }, null, 2) + '\n';
+}
+
+export function importWatchlist(storage, text) {
+  let backup;
+  try { backup = JSON.parse(text); }
+  catch { throw new Error('Choose a valid MemeDiff watchlist JSON file.'); }
+  if (backup?.schema !== 1 || Object.keys(backup).length !== 2 || !Array.isArray(backup.repositories) ||
+      backup.repositories.length > MAX_WATCHLIST || backup.repositories.some(repo => typeof repo !== 'string')) {
+    throw new Error('Choose a valid MemeDiff watchlist JSON file.');
+  }
+  const incoming = [...new Set(backup.repositories.map(parseRepo))];
+  const entries = readWatchlist(storage);
+  const known = new Set(entries.map(entry => entry.repo));
+  const added = incoming.filter(repo => !known.has(repo));
+  if (entries.length + added.length > MAX_WATCHLIST) {
+    throw new Error(`Import would exceed the ${MAX_WATCHLIST}-repository limit. Remove entries and try again.`);
+  }
+  if (added.length) save(storage, [...entries, ...added.map(repo => ({ repo, last: null }))]);
+  return { added: added.length, existing: incoming.length - added.length };
 }

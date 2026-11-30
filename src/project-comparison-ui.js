@@ -1,5 +1,5 @@
 import { DAY, inWindow } from './core.js';
-import { dailyRateLabel, rollingActivity } from './activity-rate.js';
+import { dailyRateLabel, hasActivityObservation, rollingActivity } from './activity-rate.js';
 import { observedCount, periodRange } from './period-evidence.js';
 import { el, link } from './report-dom.js';
 import { compareProjects } from './project-comparison.js';
@@ -106,7 +106,7 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
       applied = comparison;
       for (const row of applied.projects) if (row.report) record(row.repo, row.report);
       render();
-      const available = applied.projects.filter(row => row.report).length;
+      const available = applied.projects.filter(row => hasActivityObservation(row.report)).length;
       say(available === 2 ? 'Project comparison ready.' : 'Some GitHub reports are unavailable. See the results for details.', available !== 2);
     } catch (error) {
       say(signal.aborted ? timedOut ? 'Project comparison timed out.' : 'Project comparison canceled.' : error.message, true);

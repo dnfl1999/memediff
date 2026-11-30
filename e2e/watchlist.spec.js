@@ -1,4 +1,5 @@
 import { test, expect } from './helpers.js';
+import { readFile } from 'node:fs/promises';
 
 const repo = 'fixture/project';
 const base = Date.parse('2026-11-30T03:05:00Z');
@@ -11,6 +12,59 @@ async function add(page) {
   await watch.getByRole('button', { name: 'Add repository' }).click();
   return watch;
 }
+
+test('watchlist backups merge and reload without sending requests', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const github = [];
+  await page.route('https://api.github.com/**', route => {
+    github.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto('./');
+  const watch = await add(page);
+  await expect(watch.getByRole('status')).toHaveText(`Added ${repo}.`);
+  const downloaded = page.waitForEvent('download');
+  await watch.getByRole('button', { name: 'Export watchlist' }).click();
+  const backup = await downloaded;
+  expect(backup.suggestedFilename()).toBe('memediff-watchlist.json');
+  expect(JSON.parse(await readFile(await backup.path(), 'utf8'))).toEqual({ schema: 1, repositories: [repo] });
+
+  const restore = watch.locator('#watchlist-file');
+  await restore.setInputFiles({ name: 'backup.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ schema: 1, repositories: ['Fixture/Project', 'another/repo'] })) });
+  await expect(watch.getByRole('status')).toHaveText('Added 1 · Already on watchlist 1.');
+  await page.reload();
+  await watch.locator('summary').click();
+  await expect(watch.getByRole('link', { name: 'another/repo' })).toBeVisible();
+  await expect(watch.getByRole('link', { name: repo })).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(github).toEqual([]);
+});
+
+test('tabs serialize concurrent changes to the same watchlist', async ({ page }) => {
+  const second = await page.context().newPage();
+  await Promise.all([page.goto('./'), second.goto('./')]);
+  const watch = [page, second].map(tab => tab.locator('#watchlist'));
+  await page.evaluate(() => {
+    void navigator.locks.request('memediff:watchlist:v1', () => new Promise(release => { window.releaseWatch = release; }));
+  });
+  await expect.poll(() => page.evaluate(() => typeof window.releaseWatch)).toBe('function');
+  try {
+    for (const [i, box] of watch.entries()) {
+      await box.locator('summary').click();
+      await box.getByRole('textbox', { name: 'GitHub repository to watch' }).fill(`fixture/entry-${i}`);
+      await box.getByRole('button', { name: 'Add repository' }).click();
+    }
+    expect(await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'))).toBeNull();
+  } finally {
+    await page.evaluate(() => window.releaseWatch());
+  }
+  for (const box of watch) {
+    await expect(box.getByRole('link', { name: 'fixture/entry-0' })).toBeVisible();
+    await expect(box.getByRole('link', { name: 'fixture/entry-1' })).toBeVisible();
+  }
+  await second.close();
+});
 
 test('watchlist persists locally, refreshes on explicit clicks and shows changes since the last observation', async ({ page }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });

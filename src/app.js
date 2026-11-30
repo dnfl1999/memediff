@@ -10,7 +10,7 @@ import { bindPeriodComparison } from './period-comparison-ui.js';
 import { el, link } from './report-dom.js';
 import { downloadBlob, pngCanvas } from './download.js';
 import { recordAnalysis } from './analytics.js';
-import { dailyRateLabel, rateDifference, rollingActivity } from './activity-rate.js';
+import { dailyRateLabel, hasActivityObservation, rateDifference, rollingActivity } from './activity-rate.js';
 import { observedDuration } from './period-evidence.js';
 import { bindWatchlist } from './watchlist-ui.js';
 import { bindProjectComparison } from './project-comparison-ui.js';
@@ -131,8 +131,19 @@ function render() {
   const firstDay = new Date(now - days * DAY).toISOString().slice(0,10);
   const buckets = Array.from({length: days + 1}, (_, i) => { const date = new Date(Date.parse(firstDay) + i * DAY).toISOString().slice(0,10); return { date, count: commits.filter(c => c.date.slice(0,10) === date).length }; });
   const max = Math.max(1,...buckets.map(x => x.count));
-  $('chart').replaceChildren(...buckets.map(b => { const bar = el('div', null, 'bar'); bar.style.setProperty('--bar-height', `${Math.max(1, b.count / max * 100)}%`); bar.title = `${b.date}: ${formatNumber(b.count)} commits`; return bar; }));
-  $('chart').setAttribute('aria-label', buckets.map(b => `${b.date}: ${formatNumber(b.count)} commits`).join(', '));
+  const bars = buckets.map(({ date, count }) => {
+    const complete = report.coverage.commits;
+    const unknown = !complete && count === 0;
+    const bar = el('div', null, unknown ? 'bar bar-unknown' : 'bar');
+    const total = count === 1 ? '1 commit' : `${formatNumber(count)} commits`;
+    bar.style.setProperty('--bar-height', `${Math.max(1, count / max * 100)}%`);
+    bar.title = `${date}: ${unknown ? 'Unknown' : complete ? total : `${total} observed`}`;
+    return bar;
+  });
+  $('chart').replaceChildren(...bars);
+  $('chart').setAttribute('aria-label', bars.map(bar => bar.title).join(', '));
+  const coverageNote = $('chart-coverage');
+  if (coverageNote) coverageNote.hidden = report.coverage.commits;
   $('chart-start').textContent = firstDay; $('chart-end').textContent = new Date(now).toISOString().slice(0,10);
   $('commits').replaceChildren(...commits.slice(0,20).map(c => { const li = el('li'); li.append(link(c.message || c.sha.slice(0,7), c.url), el('small', `${c.sha.slice(0,7)} · ${c.author || 'No linked GitHub account'} · ${formatDate(c.date)}`)); return li; }));
   if (!commits.length) $('commits').append(el('li', report.coverage.commits ? 'No commits observed in the selected window.' : 'Commits could not be confirmed due to collection errors or limits.'));
@@ -188,13 +199,16 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
   if (trackDirect) recordAnalysis('analysis_start', 'github');
   try {
     const snapshot = await fetchReport(repo, token, { signal: controller.signal, reuseRepositoryMetadata: reuseRepositoryMetadata && !token });
-    status(`Live GitHub query complete · API requests remaining: ${snapshot.remaining ?? 'unknown'}`);
+    const observed = hasActivityObservation(snapshot);
+    status(observed
+      ? `Live GitHub query complete · API requests remaining: ${snapshot.remaining ?? 'unknown'}`
+      : 'GitHub repository found. Commit and release collections could not be confirmed.', !observed);
     presentReport(snapshot);
     if (trackDirect) {
-      recordWatchlist(repo, report);
-      recordAnalysis('analysis_success', 'github');
+      if (observed) await recordWatchlist(repo, snapshot);
+      recordAnalysis(observed ? 'analysis_success' : 'analysis_failure', 'github');
     }
-    return true;
+    return observed;
   }
   catch (error) {
     if (trackDirect && (!controller.signal.aborted || timedOut)) recordAnalysis('analysis_failure', 'github');

@@ -22,7 +22,7 @@ Choose **7 days** or **30 days**. Review warnings before interpreting counts; **
 
 Select **PNG Receipt** and **JSON** after GitHub analysis succeeds. JSON retains schema 1 and all collected development evidence; it does not include the separate market panel. PNG links are printed text, not clickable. No repository match means no development receipt, not zero development. [Historical real example](examples/README.md) remains unchanged and is not current market data.
 
-The daily commit rate divides observed commits by the elapsed UTC duration. **Compare Two Periods** shows both durations and the change in daily rate, including selections that overlap or have different lengths. A period with incomplete commit collection or zero elapsed time shows an unknown rate. Raw observations and collection warnings stay visible for review.
+The daily commit rate divides observed commits by the elapsed UTC duration. **Compare Two Periods** shows both durations and the change in daily rate, including selections that overlap or have different lengths. Incomplete collection or a zero-length observation makes the rate unknown. The chart marks days with unknown activity when no records were collected in an incomplete window.
 
 ## Analyze a repository directly
 
@@ -31,6 +31,8 @@ Enter a repository in the homepage form. **Advanced GitHub tools** offers name s
 Open **Share a repository link** and choose **Copy repository link** or **Share repository**. The recipient gets a link with the repository field filled in and selects **Analyze GitHub** to run a current query. The link contains one repository name, such as `?repo=vitejs%2Fvite`.
 
 **My Watchlist** keeps up to 12 public repositories in this browser. Add a repository, then select **Analyze** or **Analyze again** to collect a fresh report. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
+
+Select **Export watchlist** to back up the saved repository names. **Import watchlist** merges the names into the current list and keeps the last saved observations of existing entries. A successful reanalysis updates a renamed repository when GitHub confirms its identity.
 
 Use **Compare GitHub Projects** to query two different public repositories against one shared UTC cutoff. Compare counts, daily rates and collection coverage for 7 or 30 days. **Open report and exports** opens that project's collected report for PNG or JSON download without a second query.
 

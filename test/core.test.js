@@ -3,8 +3,15 @@ import assert from 'node:assert/strict';
 import { parseRepo, parseToken, summarize, inWindow, compareSnapshots, safeLink, DAY } from '../src/core.js';
 import { fetchReport } from '../src/github.js';
 const now = Date.parse('2026-11-11T12:00:00Z');
-test('repository normalization', () => { for(const v of ['OpenAI/Codex','https://github.com/OpenAI/Codex/','https://github.com/OpenAI/Codex.git']) assert.equal(parseRepo(v),'openai/codex'); });
+test('repository normalization', () => { for(const v of ['OpenAI/Codex','https://github.com/OpenAI/Codex/','https://github.com/OpenAI/Codex.git','HTTPS://GitHub.com/OpenAI/Codex']) assert.equal(parseRepo(v),'openai/codex'); });
 test('reject paths, credentials, deceptive hosts and script injection', () => { for(const v of ['https://github.com.evil/a/b','http://github.com/a/b','https://x@github.com/a/b','a/b/tree/main','a/..','a/<script>','https://github.com/a/b?q=x','https://github.com/a/b#x','a/%2e']) assert.throws(()=>parseRepo(v)); });
+test('repository URLs reject subpaths and separators that the browser would normalize', () => {
+  for (const input of ['https://github.com/other/../a/b', 'https://github.com/other/%2e%2e/a/b',
+    'https://github.com/a\\b', 'https://github.com/a/\tb', 'https://github.com/a/b?',
+    'https://github.com/a/b#', 'https://@github.com/a/b', 'https://github.com:443/a/b']) {
+    assert.throws(() => parseRepo(input));
+  }
+});
 test('base58 validates decoded length',()=>{ assert.equal(parseToken(''), ''); assert.equal(parseToken('11111111111111111111111111111111'),'11111111111111111111111111111111'); assert.throws(()=>parseToken('1'.repeat(33))); assert.throws(()=>parseToken('0'.repeat(32))); });
 test('rolling windows include boundary, exclude future and invalid dates',()=>{ assert.ok(inWindow(new Date(now-7*DAY).toISOString(),now,7)); assert.ok(!inWindow(new Date(now-7*DAY-1).toISOString(),now,7)); assert.ok(!inWindow(new Date(now+1).toISOString(),now,30)); assert.ok(!inWindow('bad',now,30)); });
 test('metrics deduplicate authors but retain unattributed count',()=>{ const c=[{date:new Date(now).toISOString(),author:'a'},{date:new Date(now).toISOString(),author:'a'},{date:new Date(now-8*DAY).toISOString(),author:null}]; const m=summarize(c,[],now); assert.deepEqual(m[7],{commits:2,releases:0,contributors:1,unattributed:0}); assert.equal(m[30].unattributed,1); });
@@ -18,6 +25,18 @@ const info={full_name:'A/B',default_branch:'main',private:false};
 const commit={sha:'a'.repeat(40),commit:{committer:{date:new Date(now).toISOString()},author:{email:'private@example.com'},message:'<img src=x onerror=alert(1)>\nbody'},author:{login:'dev'}};
 test('real API adapter paginates, removes private email, records evidence',async()=>{ let calls=0; const r=await fetchReport('a/b','',{now,fetcher:async url=>{calls++; if(!url.includes('?'))return response(info); if(url.includes('/releases'))return response([]); return new URL(url).searchParams.get('page') === '1'?response([commit],200,{link:'<https://api.github.com/next>; rel="next"'}):response([]); }}); assert.equal(calls,4); assert.equal(r.metrics[30].commits,1); assert.ok(r.coverage.commits); assert.equal(r.evidence.length,4); assert.ok(!JSON.stringify(r).includes('private@example.com')); });
 test('404 fails without fabricating a report',async()=>{await assert.rejects(fetchReport('a/b','',{fetcher:async()=>response({},404)}),/404/);});
+test('renamed repositories collect from the canonical path without changing schema 1 exports', async () => {
+  const paths = [];
+  const result = await fetchReport('a/old-name', '', { now, fetcher: async url => {
+    const path = new URL(url).pathname;
+    paths.push(path);
+    return response(path === '/repos/a/old-name' ? { ...info, id: 123 } : []);
+  }});
+  assert.equal(result.repo, 'a/b');
+  assert.equal(result.repositoryId, 123);
+  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify({ ...result })), 'repositoryId'), false);
+  assert.deepEqual(paths, ['/repos/a/old-name', '/repos/a/b/commits', '/repos/a/b/releases']);
+});
 test('rate limit includes recovery information',async()=>{await assert.rejects(fetchReport('a/b','',{fetcher:async()=>response({},429,{'retry-after':'60'})}),/60/);});
 test('partial failure is explicitly incomplete rather than zero activity',async()=>{const r=await fetchReport('a/b','',{now,fetcher:async url=>url.endsWith('/a/b')?response(info):response({},500)}); assert.equal(r.coverage.commits,false); assert.equal(r.coverage.releases,false); assert.ok(r.warnings.length);});
 test('pagination cap never claims full collection',async()=>{const r=await fetchReport('a/b','',{now,fetcher:async url=>url.endsWith('/a/b')?response(info):url.includes('releases')?response([]):response([commit],200,{link:'<https://api.github.com/next>; rel="next"'})}); assert.equal(r.coverage.commits,false); assert.equal(r.commits.length,1);});

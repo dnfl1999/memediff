@@ -31,7 +31,22 @@ test('a confirmed zero quota offers samples and an exact UTC retry time without 
   expect(requests).toEqual(['/repos/fixture/project']);
   await expect(page.locator('#warnings')).toContainText('03:16:00 UTC');
   await expect(page.locator('#activity-rate')).toContainText('Unknown');
+  await expect(page.locator('#chart-coverage')).toBeVisible();
+  await expect(page.locator('#chart')).toHaveAttribute('aria-label', /2026-11-30: Unknown/);
+  await expect(page.locator('#status')).toContainText('collections could not be confirmed');
   await page.locator('#warnings').getByRole('link', {name: 'Open a recorded sample'}).click();
   await expect(page).toHaveURL(/#samples$/);
   expect(requests).toHaveLength(1);
+});
+
+test('completed empty days remain zero and need no missing-coverage legend', async ({ page }) => {
+  await page.route('https://api.github.com/**', route => route.fulfill({ json:
+    new URL(route.request().url()).pathname === '/repos/fixture/project'
+      ? { full_name: 'fixture/project', default_branch: 'main', private: false }
+      : [] }));
+  await page.goto('./');
+  await analyze(page);
+  await expect(page.locator('#chart')).toHaveAttribute('aria-label', /0 commits/);
+  await expect(page.locator('#chart .bar-unknown')).toHaveCount(0);
+  await expect(page.locator('#chart-coverage')).toBeHidden();
 });

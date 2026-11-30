@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DAY } from '../src/core.js';
-import { addWatchedRepo, MAX_WATCHLIST, readWatchlist, recordWatchedObservation, removeWatchedRepo, WATCHLIST_KEY } from '../src/watchlist.js';
+import { addWatchedRepo, exportWatchlist, importWatchlist, MAX_WATCHLIST,
+  readWatchlist, recordWatchedObservation, removeWatchedRepo, WATCHLIST_KEY } from '../src/watchlist.js';
 
 const repo = 'fixture/project';
 const first = Date.parse('2026-11-30T03:05:00Z');
@@ -57,4 +58,51 @@ test('missing older coverage and a different branch keep changes unknown where a
   assert.equal(last.change.releasesComplete, false);
   recordWatchedObservation(local, repo, report(first + 32 * DAY, { branch: 'other' }));
   assert.equal(readWatchlist(local)[0].last.change.differentSource, true);
+});
+
+test('a confirmed repository rename merges aliases without discarding the previous observation', () => {
+  const local = storage();
+  const renamed = 'fixture/renamed';
+  addWatchedRepo(local, repo, { ...report(first), repositoryId: 13 });
+  addWatchedRepo(local, renamed);
+  const next = { ...report(first + DAY, { commits: [first + DAY] }), repo: renamed, repositoryId: 13 };
+  assert.equal(recordWatchedObservation(local, repo, next), true);
+  const entries = readWatchlist(local);
+  assert.deepEqual(entries.map(entry => entry.repo), [renamed]);
+  assert.equal(entries[0].last.change.previousAt, iso(first));
+  assert.equal(entries[0].last.change.commits, 1);
+});
+
+test('a reused repository name cannot replace saved activity from a different ID', () => {
+  const local = storage();
+  addWatchedRepo(local, repo, { ...report(first), repositoryId: 13 });
+  const original = local.getItem(WATCHLIST_KEY);
+  assert.throws(() => recordWatchedObservation(local, repo, { ...report(first + DAY), repositoryId: 14 }), /different repository/);
+  assert.equal(local.getItem(WATCHLIST_KEY), original);
+});
+
+test('backup files contain names only, merge duplicates and preserve existing observations', () => {
+  const local = storage();
+  addWatchedRepo(local, repo, { ...report(first), token: 'private-input', repositoryId: 13 });
+  const initial = readWatchlist(local)[0];
+  assert.deepEqual(JSON.parse(exportWatchlist(local)), { schema: 1, repositories: [repo] });
+  const file = JSON.stringify({ schema: 1, repositories: ['https://github.com/Fixture/Project', 'ALPHA/Repo', 'alpha/repo'] });
+  assert.deepEqual(importWatchlist(local, file), { added: 1, existing: 1 });
+  assert.deepEqual(readWatchlist(local), [initial, { repo: 'alpha/repo', last: null }]);
+  assert.deepEqual(importWatchlist(local, file), { added: 0, existing: 2 });
+});
+
+test('invalid or oversized merges leave the stored watchlist untouched', () => {
+  const local = storage();
+  for (let i = 0; i < MAX_WATCHLIST; i++) addWatchedRepo(local, `fixture/repo-${i}`);
+  const before = local.getItem(WATCHLIST_KEY);
+  for (const data of [
+    { schema: 2, repositories: ['new/repo'] },
+    { schema: 1, repositories: ['new/repo'], token: 'unsupported' },
+    { schema: 1, repositories: ['new/repo', 'https://github.com/a/b/tree/main'] },
+    { schema: 1, repositories: ['new/repo'] }
+  ]) {
+    assert.throws(() => importWatchlist(local, JSON.stringify(data)));
+    assert.equal(local.getItem(WATCHLIST_KEY), before);
+  }
 });

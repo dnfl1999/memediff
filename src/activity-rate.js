@@ -1,6 +1,11 @@
 import { DAY, utcMillis } from './core.js';
 import { formatNumber } from './format.js';
 
+export function hasActivityObservation(report) {
+  return Boolean(report && (report.coverage.commits || report.coverage.releases ||
+    report.commits.length || report.releases.length));
+}
+
 export function dailyCommitRate(count, durationMs, complete) {
   if (complete !== true || !Number.isSafeInteger(count) || count < 0 ||
       !Number.isSafeInteger(durationMs) || durationMs <= 0) return null;
