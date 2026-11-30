@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DAY } from '../src/core.js';
+import { DAY, summarize } from '../src/core.js';
 import { addWatchedRepo, exportWatchlist, importWatchlist, MAX_WATCHLIST,
-  readWatchlist, recordWatchedObservation, removeWatchedRepo, WATCHLIST_KEY } from '../src/watchlist.js';
+  readWatchlist, recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, WATCHLIST_KEY } from '../src/watchlist.js';
 
 const repo = 'fixture/project';
 const first = Date.parse('2026-11-30T03:05:00Z');
@@ -14,9 +14,11 @@ function storage() {
 }
 
 function report(end, { commits = [], releases = [], branch = 'main', complete = true } = {}) {
+  const commitRows = commits.map((date, index) => ({ date: iso(date), sha: (index + 1).toString(16).padStart(40, '0') }));
+  const releaseRows = releases.map((date, index) => ({ date: iso(date), url: `https://github.com/${repo}/releases/tag/v${index + 1}` }));
   return { repo, branch, source: 'github-live', fetchedAt: iso(end), since: iso(end - 30 * DAY),
-    commits: commits.map(date => ({ date: iso(date) })), releases: releases.map(date => ({ date: iso(date) })),
-    metrics: { 30: { commits: commits.length, releases: releases.length } }, coverage: { commits: complete, releases: true } };
+    commits: commitRows, releases: releaseRows, metrics: summarize(commitRows, releaseRows, end),
+    coverage: { commits: complete, releases: true } };
 }
 
 test('watchlist bounds, duplicate validation and removal leave existing baselines alone', () => {
@@ -58,6 +60,42 @@ test('missing older coverage and a different branch keep changes unknown where a
   assert.equal(last.change.releasesComplete, false);
   recordWatchedObservation(local, repo, report(first + 32 * DAY, { branch: 'other' }));
   assert.equal(readWatchlist(local)[0].last.change.differentSource, true);
+});
+
+test('weekly observations preserve evidence and compare complete rates for the same branch', () => {
+  const local = storage();
+  const earlier = report(first, { commits: [first - 7 * DAY, first - 7 * DAY - 1], releases: [first] });
+  addWatchedRepo(local, repo, earlier);
+  const saved = () => savedWatchlistObservation(readWatchlist(local)[0].last);
+  assert.deepEqual(saved().week, {
+    since: iso(first - 7 * DAY),
+    commits: 1,
+    releases: 1,
+    commit: `https://github.com/${repo}/commit/${earlier.commits[0].sha}`,
+    release: earlier.releases[0].url,
+    rateDelta: null
+  });
+  recordWatchedObservation(local, repo, report(first + DAY, { commits: [first, first + DAY] }));
+  assert.equal(saved().week.rateDelta, 1 / 7);
+  recordWatchedObservation(local, repo, report(first + 2 * DAY, { commits: [first + 2 * DAY], branch: 'other' }));
+  assert.equal(saved().week.rateDelta, null);
+  recordWatchedObservation(local, repo, report(first + 3 * DAY, { branch: 'other', complete: false }));
+  assert.equal(saved().week.commits, null);
+  assert.equal(saved().week.rateDelta, null);
+});
+
+test('an existing watchlist observation can gain weekly evidence after a refresh', () => {
+  const local = storage();
+  addWatchedRepo(local, repo, report(first));
+  const entries = readWatchlist(local);
+  delete entries[0].last.week;
+  local.setItem(WATCHLIST_KEY, JSON.stringify(entries));
+  assert.equal(savedWatchlistObservation(readWatchlist(local)[0].last).week, null);
+  recordWatchedObservation(local, repo, report(first + DAY, { commits: [first + DAY] }));
+  const last = savedWatchlistObservation(readWatchlist(local)[0].last);
+  assert.equal(last.change.commits, 1);
+  assert.equal(last.week.commits, 1);
+  assert.equal(last.week.rateDelta, null);
 });
 
 test('a confirmed repository rename merges aliases without discarding the previous observation', () => {

@@ -1,5 +1,7 @@
-import { isGitBranch, parseRepo, utcMillis } from './core.js';
-import { hasActivityObservation, rollingActivity } from './activity-rate.js';
+import { DAY, inWindow, isGitBranch, parseRepo, utcMillis } from './core.js';
+import { dailyCommitRate, hasActivityObservation, rateDifference, rollingActivity } from './activity-rate.js';
+import { releaseSource } from './period-evidence.js';
+import { commitSource } from './sha-explorer.js';
 
 export const WATCHLIST_KEY = 'memediff:watchlist:v1';
 export const MAX_WATCHLIST = 12;
@@ -19,13 +21,28 @@ function canonicalName(value) {
 }
 
 export function savedWatchlistObservation(value) {
-  if (!value || !canonicalName(value.repo) || !Number.isFinite(utcMillis(value.observedAt)) ||
+  const end = utcMillis(value?.observedAt);
+  if (!value || !canonicalName(value.repo) || !Number.isFinite(end) ||
       (value.branch !== null && !isGitBranch(value.branch)) || !validMeasurements(value)) return null;
   const change = value.change;
   const previousTime = utcMillis(change?.previousAt);
-  const validChange = previousTime < utcMillis(value.observedAt) &&
+  const validChange = previousTime < end &&
     (change.differentSource === true || (typeof change.clipped === 'boolean' && validMeasurements(change)));
-  return { ...value, repositoryId: validId(value.repositoryId) ? value.repositoryId : null, change: validChange ? change : null };
+  const week = value.week;
+  const duration = end - utcMillis(week?.since);
+  const validWeek = duration > 0 && duration <= 7 * DAY &&
+    validCount(week.commits, value.commitsComplete) && validCount(week.releases, value.releasesComplete);
+  const comparableWeek = validWeek && value.commitsComplete && validChange && !change.differentSource;
+  const weekly = validWeek ? {
+    since: week.since,
+    commits: week.commits,
+    releases: week.releases,
+    commit: commitSource(value.repo, week.commitSha),
+    release: releaseSource(value.repo, week.release),
+    rateDelta: comparableWeek && Number.isFinite(week.rateDelta) ? week.rateDelta : null
+  } : null;
+  return { ...value, repositoryId: validId(value.repositoryId) ? value.repositoryId : null,
+    change: validChange ? change : null, week: weekly };
 }
 
 export function readWatchlist(storage) {
@@ -49,11 +66,15 @@ function observedAfter(rows, previousTime, window) {
   }).length;
 }
 
+function sameSource(previous, report) {
+  return previous.branch === report.branch &&
+    (previous.repositoryId && report.repositoryId ? previous.repositoryId === report.repositoryId : previous.repo === report.repo);
+}
+
 function observedChange(previous, report, window) {
   const earlier = utcMillis(previous?.observedAt);
   if (!Number.isFinite(earlier) || earlier >= window.end) return null;
-  const linkedIdentity = previous.repositoryId !== null && previous.repositoryId === report.repositoryId;
-  if ((!linkedIdentity && previous.repo !== report.repo) || previous.branch !== report.branch) {
+  if (!sameSource(previous, report)) {
     return { previousAt: previous.observedAt, differentSource: true };
   }
   const clipped = earlier < window.start;
@@ -66,6 +87,24 @@ function observedChange(previous, report, window) {
     releases: measurement(observedAfter(report.releases, earlier, window), releasesComplete),
     commitsComplete,
     releasesComplete
+  };
+}
+
+function weeklyObservation(report, previous) {
+  const window = rollingActivity(report, 7);
+  const totals = report.metrics?.[7];
+  if (!window || !totals || window.durationMs <= 0) return null;
+  const previousRate = previous?.week && sameSource(previous, report) ? dailyCommitRate(previous.week.commits,
+    utcMillis(previous.observedAt) - utcMillis(previous.week.since), previous.commitsComplete) : null;
+  const commit = report.commits.find(row => inWindow(row.date, window.end, 7) && commitSource(report.repo, row.sha));
+  const release = report.releases.map(row => inWindow(row.date, window.end, 7) ? releaseSource(report.repo, row.url) : null).find(Boolean);
+  return {
+    since: new Date(window.start).toISOString(),
+    commits: measurement(totals.commits, report.coverage.commits),
+    releases: measurement(totals.releases, report.coverage.releases),
+    rateDelta: rateDifference(previousRate, window.rate),
+    commitSha: commit?.sha ?? null,
+    release: release ?? null
   };
 }
 
@@ -82,7 +121,8 @@ function observation(report, previous = null) {
     releases: measurement(totals.releases, report.coverage.releases),
     commitsComplete: report.coverage.commits,
     releasesComplete: report.coverage.releases,
-    change: observedChange(previous, report, window)
+    change: observedChange(previous, report, window),
+    week: weeklyObservation(report, previous)
   };
 }
 

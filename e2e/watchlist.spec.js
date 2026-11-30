@@ -1,4 +1,4 @@
-import { test, expect } from './helpers.js';
+import { analyze, mockGitHub, test, expect } from './helpers.js';
 import { readFile } from 'node:fs/promises';
 
 const repo = 'fixture/project';
@@ -12,6 +12,32 @@ async function add(page) {
   await watch.getByRole('button', { name: 'Add repository' }).click();
   return watch;
 }
+
+test('report shortcuts save the weekly observation and prefill comparison and share', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await page.goto('./');
+  await analyze(page);
+  const before = api.requests.slice();
+  const reportActions = page.getByRole('group', { name: 'Repository tools' });
+  await reportActions.getByRole('button', { name: 'Save to Watchlist' }).click();
+  const watch = page.locator('#watchlist');
+  await expect(watch.getByRole('status')).toBeFocused();
+  await expect(watch).toContainText('Last 7 days');
+  await expect(watch).toContainText('Daily rate');
+  await expect(watch.getByRole('link', { name: 'Observed commit' })).toHaveAttribute('href', /^https:\/\/github\.com\/fixture\/project\/commit\/[a-f0-9]{40}$/);
+
+  await reportActions.getByRole('button', { name: 'Compare with another' }).click();
+  await expect(page.locator('#project-a')).toHaveValue(repo);
+  await expect(page.locator('#project-b')).toBeFocused();
+
+  await page.locator('#repo').fill('different/repository');
+  await reportActions.getByRole('button', { name: 'Share link' }).click();
+  await expect(page.locator('#repo')).toHaveValue(repo);
+  await expect(page.locator('#copy-repo-link')).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(api.requests).toEqual(before);
+});
 
 test('watchlist backups merge and reload without sending requests', async ({ page }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
@@ -86,6 +112,7 @@ test('watchlist persists locally, refreshes on explicit clicks and shows changes
 
   await watch.getByRole('button', { name: `Analyze ${repo}`, exact: true }).click();
   await expect(watch).toContainText('30-day observation · 1 commit · 0 public releases');
+  await expect(watch).toContainText('Last 7 days · 1 commit · 0 public releases');
   await expect(page.locator('#report-title')).toBeFocused();
   const firstCalls = requests.length;
   expect(firstCalls).toBeGreaterThan(0);

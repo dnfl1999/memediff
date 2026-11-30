@@ -1,4 +1,5 @@
 import { formatDate } from './format.js';
+import { dailyCommitRate, dailyRateLabel } from './activity-rate.js';
 import { observedCount } from './period-evidence.js';
 import { el, link } from './report-dom.js';
 import { downloadBlob } from './download.js';
@@ -11,7 +12,7 @@ function activity(entry) {
   return `${commits} · ${releases}`;
 }
 
-export function bindWatchlist(root, { currentReport, analyze }) {
+export function bindWatchlist(root, { currentReport, analyze, quickAdd }) {
   if (!root?.querySelector) return () => {};
   const form = root.querySelector('form');
   const input = form.querySelector('input');
@@ -30,6 +31,18 @@ export function bindWatchlist(root, { currentReport, analyze }) {
   function say(text, error = false) {
     status.textContent = text;
     status.classList.toggle('error', error);
+  }
+
+  async function add(value, snapshot = currentReport()) {
+    try {
+      const repo = await update(() => addWatchedRepo(localStorage, value, snapshot));
+      render();
+      say(`Added ${repo}.`);
+      return true;
+    } catch (error) {
+      say(error instanceof DOMException ? 'Could not save the watchlist in this browser.' : error.message, true);
+      return false;
+    }
   }
 
   function render() {
@@ -55,6 +68,18 @@ export function bindWatchlist(root, { currentReport, analyze }) {
     if (last) {
       item.append(el('p', `Last analyzed ${formatDate(last.observedAt)} · ${last.branch || 'No default branch'}`, 'small'));
       item.append(el('p', `30-day observation · ${activity(last)}`, 'small'));
+      if (last.week) {
+        const week = last.week;
+        const duration = Date.parse(last.observedAt) - Date.parse(week.since);
+        const rate = dailyCommitRate(week.commits, duration, last.commitsComplete);
+        item.append(el('p', `Last 7 days · ${activity({ ...last, ...week })} · Daily rate ${dailyRateLabel(rate)}`, 'small'));
+        item.append(el('p', `${formatDate(week.since)} → ${formatDate(last.observedAt)}`, 'small watchlist-week-window'));
+        if (week.rateDelta !== null) item.append(el('p', `Daily rate change from the previous 7-day observation ${dailyRateLabel(week.rateDelta, true)}`, 'small'));
+        const evidence = el('p', null, 'watchlist-week-evidence');
+        if (week.commit) evidence.append(link('Observed commit', week.commit));
+        if (week.release) evidence.append(link('Observed release', week.release));
+        if (evidence.childNodes.length) item.append(evidence);
+      }
       if (last.change?.differentSource) item.append(el('p', 'Change since previous analysis Unknown · Default branch or repository changed.', 'small'));
       else if (last.change) {
         const { change } = last;
@@ -110,14 +135,15 @@ export function bindWatchlist(root, { currentReport, analyze }) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const value = input.value;
-    try {
-      const repo = await update(() => addWatchedRepo(localStorage, value, currentReport()));
-      if (input.value === value) input.value = '';
-      render();
-      say(`Added ${repo}.`);
-    } catch (error) {
-      say(error instanceof DOMException ? 'Could not save the watchlist in this browser.' : error.message, true);
-    }
+    if (await add(value) && input.value === value) input.value = '';
+  });
+
+  quickAdd?.addEventListener('click', async () => {
+    const current = currentReport();
+    if (!current) return;
+    root.open = true;
+    await add(current.repo, current);
+    status.focus();
   });
 
   backup?.addEventListener('click', () => {

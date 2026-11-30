@@ -22,6 +22,7 @@ let externalLock = false;
 let importCandidate = null, importGeneration = 0;
 const recordWatchlist = bindWatchlist($('watchlist'), {
   currentReport: () => report,
+  quickAdd: $('watch-current'),
   analyze(repo) {
     if (externalLock || controller) return null;
     const input = $('repo');
@@ -186,6 +187,22 @@ function openCollectedReport(snapshot, selectedDays) {
   $('report-title').focus();
   return true;
 }
+$('compare-current')?.addEventListener('click', () => {
+  if (!report || externalLock || controller) return;
+  const first = $('project-a');
+  $('compare-projects').open = true;
+  first.value = report.repo;
+  first.dispatchEvent(new Event('input', { bubbles: true }));
+  $('project-b').focus();
+});
+$('share-current')?.addEventListener('click', () => {
+  if (!report || externalLock || controller) return;
+  const input = $('repo');
+  input.value = report.repo;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  $('repo-share').open = true;
+  $('copy-repo-link').focus();
+});
 export async function analyzeRepository(repoInput, tokenInput = '', { trackDirect = false, reuseRepositoryMetadata = false } = {}) {
   let repo, token;
   try { repo = parseRepo(repoInput); token = parseToken(tokenInput); } catch(e) { status(e.message, true); return false; }
