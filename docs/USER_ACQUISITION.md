@@ -59,7 +59,7 @@ MemeDiff의 사전 출시 대시보드에서 예약 시각, 해당 출시 링크
 
 #### 외부 댓글 답글 초안
 
-> Thanks for the detailed feedback. MemeDiff uses default-branch committer timestamps and carries the incomplete-collection flag in its saved JSON. Pairing the observed counts with a per-day rate and exposing the pagination state would make the comparison easier to interpret. I’ve recorded those ideas and your suggestions on request limits. What coverage detail would help you most when deciding whether two saved reports are comparable?
+> Thanks for suggesting that we show observed counts alongside a rate and make partial collection easier to spot. If you have a minute, could you open the [recorded Vite sample](https://dnfl1999.github.io/memediff/#sample-vite) and tell me how you read the release count? I’d like to know which detail you’d look for before comparing it with another observation. A short reply here is enough.
 
 이후 의견은 원문 링크, 시각, 요청 내용과 답변 상태를 함께 기록합니다. 외부 기술 의견과 실제 사용 후기의 출처를 확인해 중복을 제외합니다.
 

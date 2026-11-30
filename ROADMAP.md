@@ -21,6 +21,12 @@ The software remains a free static, open-source GitHub activity research tool. T
 
 Verify actual Product Hunt publication, the live site and Pages checks before staging these changes for the public release. Measure the first 24 hours from the actual publication time.
 
+### Staged Pages rollout
+
+1. Start with the verified development prefix ending at `c1face93ceb5d3bef83a2fc935715ad5a4beac8c`. Open a PR to `main` containing that prefix. Use a merge commit to preserve its ancestry for the next stage.
+2. Confirm the resulting Pages `verify`, `deploy`, and `public-qa` jobs. Check the public GitHub analysis, case links, CA view and PNG/JSON downloads. Review the Forks refresh result and retained index timestamp when applicable.
+3. After the first deployment passes, use [PR #2](https://github.com/dnfl1999/memediff/pull/2) for the remaining commits. Confirm the exact head has passed the full PR regression against the updated `main`, then apply the same public checks after deployment.
+
 ## v2.6 — First-use experience and user acquisition
 
 - Put direct GitHub analysis, a live GitHub demo and recorded samples on the home page. Keep Solana analysis and saved file tools available through their own entry points.
