@@ -1,6 +1,6 @@
 # Get started with MemeDiff
 
-1. Paste a public GitHub URL or `owner/repo` in the first screen and select **Analyze GitHub**. **Live GitHub Demo** queries MemeDiff. **Try Sample Report** opens recorded reports with their observation times and coverage.
+1. Paste a public GitHub URL or `owner/repo` in the first screen and select **Analyze GitHub**. **Live GitHub Demo** queries MemeDiff. **Try Sample Report** opens recorded reports with their observation times and coverage. Select **Use this repository** on a sample to fill the input, then select **Analyze GitHub** to run the query.
 2. Inspect original GitHub evidence. Check whether the collection is complete before comparing counts.
 3. Download PNG or JSON, save a browser baseline, or open **Saved Reports** to review a previous comparison.
 
