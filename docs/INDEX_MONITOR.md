@@ -2,7 +2,7 @@
 
 When enabled, the monitor runs hourly at minute 47 UTC on `main`. Both scheduled and manual runs read the current index, Pages jobs and operations issue. GitHub can delay or drop scheduled runs during peak loads.
 
-The observe job uses GitHub's job token with read-only Actions, contents and issues permissions. It runs only in `dnfl1999/memediff` on `main`, with one workflow run active at a time. The prior workflow was paused while its automatic issue writes are being removed. Re-enable it after the read-only workflow is verified on `main`.
+The observe job uses GitHub's job token with read-only Actions, contents and issues permissions. It runs only in `dnfl1999/memediff` on `main`, with one workflow run active at a time. The prior workflow is paused. Before enabling it, confirm account safety and owner approval, then verify the read-only workflow on `main`. [Rollout requirements](../ROADMAP.md#staged-pages-rollout)
 
 | Signal | Evidence and behavior |
 | --- | --- |

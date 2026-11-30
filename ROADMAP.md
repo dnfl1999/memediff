@@ -23,9 +23,11 @@ Verify actual Product Hunt publication, the live site and Pages checks before st
 
 ### Staged Pages rollout
 
-1. Start with the verified development prefix ending at `c1face93ceb5d3bef83a2fc935715ad5a4beac8c`. Open a PR to `main` containing that prefix. Use a merge commit to preserve its ancestry for the next stage.
-2. Confirm the resulting Pages `verify`, `deploy`, and `public-qa` jobs. Check the public GitHub analysis, case links, CA view and PNG/JSON downloads. Review the Forks refresh result and retained index timestamp when applicable.
-3. After the first deployment passes, use [PR #2](https://github.com/dnfl1999/memediff/pull/2) for the remaining commits. Confirm the exact head has passed the full PR regression against the updated `main`, then apply the same public checks after deployment.
+The former first-stage prefix (`c1face9`) and the last verified [Draft PR #2](https://github.com/dnfl1999/memediff/pull/2) head (`4bfa4c4`) predate the [account protection changes](AGENTS.md). Both candidates are on hold. Keep the production Index Health Monitor paused while the account and rollout are under review.
+
+1. After account safety is confirmed and the owner approves resuming GitHub work, prepare a new first-stage candidate that includes the account protection changes and the read-only monitor. Verify that exact candidate against `main`.
+2. Confirm the resulting Pages `verify`, `deploy`, and `public-qa` jobs. Check the public GitHub analysis, case links, CA view and PNG/JSON downloads. Review the Forks refresh result and retained index timestamp when applicable. Resume the monitor after verifying its read-only configuration on `main` and receiving owner approval.
+3. Verify the remaining changes against the deployed `main` before the next stage. Apply the same public checks after deployment.
 
 ## v2.6 — First-use experience and user acquisition
 
