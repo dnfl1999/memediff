@@ -8,6 +8,7 @@ test('compares UTC periods, opens original evidence and preserves report and bas
   await page.clock.setFixedTime(now);
   await page.goto('./');
   await analyze(page);
+  await expect(page.locator('#activity-rate')).toHaveText('Daily commit rate 0.1 commits/day · Observed duration 30 days');
   await page.locator('#save').click();
   const compare = page.getByRole('region', { name: 'Compare Two Periods' });
   const storage = await page.evaluate(() => JSON.stringify(localStorage));
@@ -24,6 +25,9 @@ test('compares UTC periods, opens original evidence and preserves report and bas
   await expect(compare).toContainText('Periods have different durations.');
   await expect(compare).toContainText('2024-03-02T12:00:00.250Z');
   await expect(compare.getByRole('article', { name: 'Period B evidence' })).toContainText('Observed duration 5 days 12:00:00.250');
+  await expect(compare.getByRole('article', { name: 'Period A evidence' })).toContainText('Daily commit rate 0.167 commits/day');
+  await expect(compare.getByRole('article', { name: 'Period B evidence' })).toContainText('Daily commit rate 0.364 commits/day');
+  await expect(compare.locator('.period-rate-change')).toHaveText('Daily commit rate difference (B − A) +0.197 commits/day');
   await expect(compare.locator('.period-chart')).toHaveCount(2);
   const [firstBar, secondBar] = await compare.locator('.period-chart').first().locator('.period-chart-bar')
     .evaluateAll(bars => bars.map(bar => bar.getBoundingClientRect().width));
@@ -48,6 +52,7 @@ test('compares UTC periods, opens original evidence and preserves report and bas
   expect(await compare.evaluate(section => section.scrollWidth <= section.clientWidth + 1)).toBe(true);
   await info.attach('period-comparison', { contentType: 'image/png', body: await compare.screenshot() });
   await page.getByRole('button', { name: '7 days', exact: true }).click();
+  await expect(page.locator('#activity-rate')).toHaveText('Daily commit rate 0.286 commits/day · Observed duration 7 days');
   await expect(commitCount).toBeVisible();
   await expect(page.locator('#metrics')).toContainText('Commits');
   await expect(page.locator('.sha-explorer')).toBeVisible();
@@ -86,6 +91,8 @@ test('clearly marks overlap, rejects invalid dates and distinguishes unknown cov
   await expect(compare).toContainText('Collection is incomplete.');
   await expect(compare.getByRole('link', { name: 'Period A commits evidence: Unknown' })).toBeVisible();
   await expect(compare.getByRole('link', { name: 'Period A releases evidence: 0' })).toBeVisible();
+  await expect(compare.locator('.period-rate-change')).toHaveText('Daily commit rate difference (B − A) Unknown');
+  await expect(page.locator('#activity-rate')).toContainText('Daily commit rate Unknown');
   const files = await downloadPeriodExports(page, info);
   expect(files.json.periods.a.counts.commits).toBeNull();
   expect(files.json.periods.a.counts.releases).toBe(0);

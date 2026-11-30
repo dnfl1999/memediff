@@ -10,6 +10,8 @@ import { bindPeriodComparison } from './period-comparison-ui.js';
 import { el, link } from './report-dom.js';
 import { downloadBlob, pngCanvas } from './download.js';
 import { recordAnalysis } from './analytics.js';
+import { dailyRateLabel, rateDifference, rollingActivity } from './activity-rate.js';
+import { observedDuration } from './period-evidence.js';
 const $ = id => document.getElementById(id);
 const setPeriodReport = bindPeriodComparison($('period-comparison'));
 let report = null, comparison = null, days = 30, controller = null;
@@ -66,6 +68,9 @@ function renderComparison() {
   if (comparison.baselineOrigin === 'imported-json') box.append(el('p', 'Imported JSON baseline · Unverified, editable file. Not an official certificate.', 'warning'));
   box.append(el('strong', `${formatNumber(comparison.observed.length)} newly observed`));
   box.append(el('p', `30-day commit count difference (separate rolling windows): ${comparison.commitDelta >= 0 ? '+' : ''}${formatNumber(comparison.commitDelta)} · No longer observed in overlap: ${windows.relation === 'disjoint' ? 'N/A — no shared interval' : formatNumber(comparison.missing.length)}`));
+  const previousRate = rollingActivity(previousSnapshot, 30)?.rate ?? null;
+  const currentRate = rollingActivity(report, 30)?.rate ?? null;
+  box.append(el('p', `30-day daily commit rate · Previous ${dailyRateLabel(previousRate)} · Current ${dailyRateLabel(currentRate)} · Difference ${dailyRateLabel(rateDifference(previousRate, currentRate), true)}`, 'small'));
   box.append(el('p', windows.relation === 'overlap' ? 'The totals cover different rolling windows, not just the shared interval. Their difference is not a rate of new work.' : 'No shared duration: count differences are descriptive totals from separate periods, not a directly comparable development trend.', 'small'));
   if (comparison.partial) box.append(el('p', 'This comparison includes incomplete collection. Count differences do not measure changes in work performed.', 'warning'));
   box.append(el('p', comparison.note, 'small'));
@@ -88,6 +93,9 @@ function render() {
   $('token-note').textContent = report.token ? `User-supplied token: ${report.token} · Repository association and mint existence are not verified` : 'No token address recorded · This report analyzes repository activity only.';
   $('warnings').replaceChildren(...report.warnings.map(w => el('p', w, 'warning')));
   const m = report.metrics[days];
+  const activity = rollingActivity(report, days);
+  const duration = activity ? observedDuration(activity.durationMs) : 'Unknown';
+  $('activity-rate').textContent = `Daily commit rate ${dailyRateLabel(activity?.rate ?? null)} · Observed duration ${duration}`;
   $('metrics').replaceChildren(...[['Commits', m.commits, report.coverage.commits, 'Default branch · committer date'], ['Releases', m.releases, report.coverage.releases, 'Public · published_at date'], ['Contributors', m.contributors, report.coverage.commits, `Linked accounts · ${formatNumber(m.unattributed)} unlinked-author commits`]].map(([name, count, complete, note]) => { const n = el('article', null, 'metric'); n.append(el('h3', name), el('strong', `${formatNumber(count)}${complete ? '' : '+'}`), el('p', `${complete ? '' : 'Incomplete observation · '}${note}`)); return n; }));
   const now = Date.parse(report.fetchedAt);
   const commits = report.commits.filter(c => inWindow(c.date, now, days)).sort((a,b) => Date.parse(b.date)-Date.parse(a.date));

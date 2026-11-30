@@ -2,9 +2,11 @@ import { formatNumber } from './format.js';
 import { el, link } from './report-dom.js';
 import { commitSource } from './sha-explorer.js';
 import { authorSource, observedCount as count, observedDuration as duration, periodKeys as periods, periodRange as range, releaseSource } from './period-evidence.js';
+import { dailyCommitRate, dailyRateLabel, rateDifference } from './activity-rate.js';
 
 const upper = key => key.toUpperCase();
 const counted = (value, complete, label) => `${count(value, complete)} ${label}${value === 1 ? '' : 's'}`;
+const commitRate = period => dailyCommitRate(period.commits.count, period.durationMs, period.commits.complete);
 
 function sourceText(label, url) {
   return url ? link(label, url) : el('span', label);
@@ -61,6 +63,7 @@ function activityCard(key, period, repo, namespace) {
   card.append(el(namespace === 'period' ? 'h4' : 'h3', label),
     el('p', range(period.from, period.until), 'period-range'),
     el('p', `Observed duration ${duration(period.durationMs)}${period.clipped ? ' · Partial UTC date' : ''}`, 'small'),
+    el('p', `Daily commit rate ${dailyRateLabel(commitRate(period))}`, 'small period-rate'),
     el('p', `Commit collection ${period.commits.complete ? 'complete' : 'incomplete'} · Release collection ${period.releases.complete ? 'complete' : 'incomplete'}`, 'small'),
     el('p', `${counted(period.releases.general, period.releases.typesComplete, 'general release')} · ${counted(period.releases.prereleases, period.releases.typesComplete, 'prerelease')}`, 'period-release-types'),
     el('p', `${counted(period.authors.unlinked, period.authors.complete, 'commit')} without a linked GitHub author`, 'period-unlinked'),
@@ -117,6 +120,8 @@ export function renderPeriodResults(box, comparison, repo, namespace = 'period')
   if (periods.some(key => !comparison[key].commits.complete || !comparison[key].releases.complete)) {
     notes.push(el('p', 'Collection is incomplete. The counts and differences describe available records. The report cannot identify the exact missing dates.', 'warning'));
   }
-  box.replaceChildren(...notes, charts, activity);
+  const change = rateDifference(commitRate(comparison.a), commitRate(comparison.b));
+  const rateChange = el('p', `Daily commit rate difference (B − A) ${dailyRateLabel(change, true)}`, 'small period-rate-change');
+  box.replaceChildren(...notes, rateChange, charts, activity);
   box.hidden = false;
 }
