@@ -1,68 +1,143 @@
-import {sharedToken, analysisLink, nativeShare} from './share.js';
+import {analysisLink, nativeShareLink, repositoryLink, sharedRepository, sharedToken} from './share.js';
 import {OFFICIAL_CA} from './token-data.js';
 
 const $ = id => document.getElementById(id);
-const input = $('token-ca'), button = $('copy-analysis-link'), shareButton = $('native-share');
-let revision = 0, busy = false;
-function message(text, error = false) {
-  $('share-status').textContent = text;
-  $('share-status').classList.toggle('error', error);
-}
-function context() {
-  $('share-context').textContent = input.value.trim() === OFFICIAL_CA
-    ? 'This address matches the official MEMEDIFF CA. A shared link is not a recommendation or safety certification.'
-    : 'This input is not the official MEMEDIFF CA. Address format alone does not verify a token, its safety or a GitHub association.';
-}
-function reset() {
-  revision++;
-  $('share-fallback').hidden = true; $('analysis-link').value = '';
-  message('Share only the CA currently in the input. Recipients choose when to run a fresh query.');
-  context();
-}
-input.addEventListener('input', reset);
-$('token-query').addEventListener('submit', reset);
-$('live-demo').addEventListener('click', reset);
-function showLink(url) {
-  $('analysis-link').value = url; $('share-fallback').hidden = false;
-}
-async function copyLink(url, attempt, prefix = '') {
-  showLink(url);
-  try {
-    await navigator.clipboard.writeText(url);
-    if (attempt === revision) message(prefix + 'Analysis link copied. Only the CA is included; no report or saved baseline is shared.');
-  } catch {
-    if (attempt === revision) {
-      const field = $('analysis-link'); field.focus(); field.select(); field.setSelectionRange(0, url.length);
+
+function bindShare({input, copyButton, shareButton, fallback, field, status, makeLink, instructions, copied, updateContext}) {
+  let revision = 0;
+  let busy = false;
+
+  function message(text, error = false) {
+    status.textContent = text;
+    status.classList.toggle('error', error);
+  }
+
+  function clearLink() {
+    fallback.hidden = true;
+    field.value = '';
+  }
+
+  function reset() {
+    revision++;
+    clearLink();
+    message(instructions);
+    updateContext?.();
+  }
+
+  function setBusy(value) {
+    busy = value;
+    copyButton.disabled = value;
+    shareButton.disabled = value;
+  }
+
+  function showLink(url) {
+    field.value = url;
+    fallback.hidden = false;
+  }
+
+  async function copyLink(url, attempt, prefix = '') {
+    showLink(url);
+    try {
+      await navigator.clipboard.writeText(url);
+      if (attempt === revision) message(prefix + copied);
+    } catch {
+      if (attempt !== revision) return;
+      field.focus();
+      field.select();
+      field.setSelectionRange(0, url.length);
       message(prefix + 'Clipboard unavailable. Copy the selected link manually (Ctrl/Cmd+C, or long-press and Copy on mobile).', true);
     }
   }
+
+  async function run(mode) {
+    if (busy) return;
+    const attempt = ++revision;
+    let url;
+    try {
+      url = makeLink(input.value);
+    } catch (error) {
+      clearLink();
+      message(error.message, true);
+      return;
+    }
+    updateContext?.();
+    setBusy(true);
+    try {
+      if (mode === 'copy') {
+        await copyLink(url, attempt);
+        return;
+      }
+      message('Opening your device share menu…');
+      const result = await nativeShareLink(url, navigator);
+      if (attempt !== revision) return;
+      if (result.status === 'unsupported') await copyLink(url, attempt, 'Native sharing unavailable. ');
+      else if (result.status === 'completed') message('Share request handed to your device. Delivery to a recipient is not confirmed.');
+      else if (result.status === 'canceled') message('Share canceled or no share target was available. Nothing was copied.');
+      else {
+        showLink(url);
+        message('Native sharing could not complete. Use the copy button or select the link to copy manually.', true);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  input.addEventListener('input', reset);
+  copyButton.addEventListener('click', () => run('copy'));
+  shareButton.addEventListener('click', () => run('share'));
+  return {reset, message};
 }
-async function run(mode) {
-  if (busy) return;
-  const attempt = ++revision, value = input.value;
-  let url;
-  try { url = analysisLink(value); }
-  catch (e) { $('share-fallback').hidden = true; $('analysis-link').value = ''; message(e.message, true); return; }
-  context(); busy = true; button.disabled = true; shareButton.disabled = true;
-  try {
-    if (mode === 'copy') { await copyLink(url, attempt); return; }
-    message('Opening your device share menu…');
-    const result = await nativeShare(value, navigator);
-    if (attempt !== revision) return;
-    if (result.status === 'unsupported') await copyLink(url, attempt, 'Native sharing unavailable. ');
-    else if (result.status === 'completed') message('Share request handed to your device. Delivery to a recipient is not confirmed.');
-    else if (result.status === 'canceled') message('Share canceled or no share target was available. Nothing was copied.');
-    else { showLink(url); message('Native sharing could not complete. Use Copy Analysis Link or select the link to copy manually.', true); }
-  } finally { busy = false; button.disabled = false; shareButton.disabled = false; }
+
+const tokenInput = $('token-ca');
+function tokenContext() {
+  $('share-context').textContent = tokenInput.value.trim() === OFFICIAL_CA
+    ? 'This address matches the official MEMEDIFF CA. A shared link is not a recommendation or safety certification.'
+    : 'This input is not the official MEMEDIFF CA. Address format alone does not verify a token, its safety or a GitHub association.';
 }
-button.addEventListener('click', () => run('copy'));
-shareButton.addEventListener('click', () => run('native'));
+
+const tokenShare = bindShare({
+  input: tokenInput, copyButton: $('copy-analysis-link'), shareButton: $('native-share'),
+  fallback: $('share-fallback'), field: $('analysis-link'), status: $('share-status'), makeLink: analysisLink,
+  instructions: 'Share only the CA currently in the input. Recipients choose when to run a fresh query.',
+  copied: 'Analysis link copied. Only the CA is included; no report or saved baseline is shared.', updateContext: tokenContext
+});
+$('token-query').addEventListener('submit', tokenShare.reset);
+$('live-demo').addEventListener('click', tokenShare.reset);
 try {
   const mint = sharedToken(window.location.search);
   if (mint) {
-    input.value = mint; context();
-    message('Shared CA loaded. No analysis has run. Review the address, then select Analyze Token for current source data.');
+    tokenInput.value = mint;
+    tokenContext();
+    tokenShare.message('Shared CA loaded. No analysis has run. Review the address, then select Analyze Token for current source data.');
   }
 } catch {
-  message('Invalid shared CA. Enter a valid Solana address to continue; no analysis was started.', true);
+  tokenShare.message('Invalid shared CA. Enter a valid Solana address to continue; no analysis was started.', true);
+}
+
+const repoInput = $('repo');
+const prefill = $('repo-share-prefill');
+const repoShare = bindShare({
+  input: repoInput, copyButton: $('copy-repo-link'), shareButton: $('native-repo-share'),
+  fallback: $('repo-share-fallback'), field: $('repo-link'), status: $('repo-share-status'), makeLink: repositoryLink,
+  instructions: 'The link fills the repository field. Recipients choose when to run an analysis.',
+  copied: 'Repository link copied.'
+});
+function clearPrefill() {
+  prefill.textContent = '';
+  prefill.classList.remove('error');
+}
+repoInput.addEventListener('input', clearPrefill);
+$('query').addEventListener('submit', () => {
+  repoShare.reset();
+  clearPrefill();
+});
+try {
+  const repo = sharedRepository(window.location.search);
+  if (repo) {
+    repoInput.value = repo;
+    prefill.textContent = 'Shared repository loaded. Select Analyze GitHub to query it.';
+  }
+} catch {
+  prefill.textContent = 'Invalid shared repository. Enter a public GitHub repository to continue.';
+  prefill.classList.add('error');
 }

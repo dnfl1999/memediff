@@ -328,6 +328,10 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .hero-query p { margin: 5px 0 0; }
 .hero #status { margin: 10px 0 0; }
 .hero #status:empty { margin: 0; }
+.hero #repo-share-prefill { margin: 8px 0 0; }
+#repo-share-prefill:empty { display: none; }
+.hero .repo-share .share-actions { margin-top: 10px; }
+.hero .repo-share p { font-size: 13px; margin: 8px 0; }
 .hero-actions { margin-top: 14px; }
 .hero-actions .sample-action { color: var(--lime); border-color: #40583b; }
 .hero .hero-copy > p.demo-caption { margin-top: 7px; }

@@ -5,8 +5,12 @@ let busy=false;
 function message(text,error=false){$('discovery-status').textContent=text;$('discovery-status').classList.toggle('error',error);}
 function select(repo,token){
   if($('analyze').disabled){message('Wait for the current analysis or cancel it before selecting another repository.',true);return;}
-  $('repo').value=repo; $('token').value=token || '';
-  $('repo').focus(); message(`Selected ${repo}. Review the repository, then select Analyze GitHub.`);
+  const input = $('repo');
+  input.value = repo;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  $('token').value = token || '';
+  input.focus();
+  message(`Selected ${repo}. Review the repository, then select Analyze GitHub.`);
 }
 async function run(action){
   if(busy)return;

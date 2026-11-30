@@ -52,7 +52,10 @@ $('token-query').addEventListener('submit',async event=>{
    association=indexState==='fresh'?health.record:null;
    if(association){
      status(`Verified indexed association: ${association.repo}. Analyzing GitHub automatically…`);
-     $('repo').value=association.repo;$('token').value=mint;
+     const repoInput = $('repo');
+     repoInput.value = association.repo;
+     repoInput.dispatchEvent(new Event('input', { bubbles: true }));
+     $('token').value = mint;
      githubOK=await analyzeRepository(association.repo,mint);
      if(githubOK){const report=el('a','View GitHub report');report.href='#report';notice.append(report);notice.hidden=false;}
      else if(!signal.aborted){notice.textContent=`GitHub activity is unavailable. ${$('status').textContent}`;notice.hidden=false;}

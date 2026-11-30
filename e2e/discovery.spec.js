@@ -4,9 +4,17 @@ async function open(page){await page.goto('./');await page.locator('#advanced > 
 test('name search supports keyboard selection, safe text and existing analysis',async({page},info)=>{
  await mockGitHub(page);let searches=0;
  await page.route('https://api.github.com/search/repositories?**',route=>{searches++;return route.fulfill({json:{items:[{full_name:'fixture/project',private:false,description:'<img src=x onerror=alert(1)>'}],incomplete_results:true}});});
- await open(page);await page.locator('#search-name').fill('fixture');expect(searches).toBe(0);await page.locator('#search-name').press('Enter');
+ await open(page);
+ await page.locator('#repo').fill('previous/example');
+ await page.locator('#repo-share summary').click();
+ await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable: true, value: undefined}));
+ await page.locator('#copy-repo-link').click();
+ await expect(page.locator('#repo-link')).toHaveValue('https://dnfl1999.github.io/memediff/?repo=previous%2Fexample');
+ await page.locator('#search-name').fill('fixture');expect(searches).toBe(0);await page.locator('#search-name').press('Enter');
  const select=page.getByRole('button',{name:'Select fixture/project',exact:true});await expect(select).toBeVisible();await expect(page.locator('#discovery-status')).toContainText('incomplete');await expect(page.locator('#discovery-results img')).toHaveCount(0);
- await select.focus();await page.keyboard.press('Enter');await expect(page.locator('#repo')).toBeFocused();await expect(page.locator('#repo')).toHaveValue('fixture/project');await page.locator('#analyze').click();await expect(page.locator('#report')).toBeVisible();expect(searches).toBe(1);await page.screenshot({path:info.outputPath('discovery.png'),fullPage:true});
+ await select.focus();await page.keyboard.press('Enter');await expect(page.locator('#repo')).toBeFocused();await expect(page.locator('#repo')).toHaveValue('fixture/project');
+ await expect(page.locator('#repo-share-fallback')).toBeHidden();
+ await page.locator('#analyze').click();await expect(page.locator('#report')).toBeVisible();expect(searches).toBe(1);await page.screenshot({path:info.outputPath('discovery.png'),fullPage:true});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 test('search empty results and API rate limit provide recovery without retry',async({page,diagnostics})=>{

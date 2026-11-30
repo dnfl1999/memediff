@@ -26,6 +26,8 @@ Select **PNG Receipt** and **JSON** after GitHub analysis succeeds. JSON retains
 
 Enter a repository in the homepage form. **Advanced GitHub tools** offers name search and an optional token address for the report. Repository-name search and a manually recorded address provide inputs for analysis. Review any independently verified connection in **Index health**. Export a JSON before switching devices if you want to import that observation later.
 
+Open **Share a repository link** and choose **Copy repository link** or **Share repository**. The recipient gets a link with the repository field filled in and selects **Analyze GitHub** to run a current query. The link contains one repository name, such as `?repo=vitejs%2Fvite`.
+
 ## Limits and help
 
 The Forks index is limited and dated. Scheduled refresh is attempted every six hours; GitHub may delay or disable scheduled runs. Associations older than 48 hours are not automatically used. A missing entry does not prove no relationship exists. Source errors, throttling and timeout are shown without automatic retries. Browser JavaScript cannot reliably distinguish a CORS denial from a general network failure; that ambiguity is stated.

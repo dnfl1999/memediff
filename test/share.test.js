@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analysisLink, sharedToken, ANALYSIS_HOME} from '../src/share.js';
+import {analysisLink, repositoryLink, sharedRepository, sharedToken, ANALYSIS_HOME} from '../src/share.js';
 import {OFFICIAL_CA} from '../src/token-data.js';
 const other='11111111111111111111111111111111';
 test('analysis links use the fixed official Pages path and one exact CA only',()=>{
@@ -30,4 +30,24 @@ test('malformed percent encoding, wrong types and full URLs fail safely',()=>{
 test('manually pasted surrounding whitespace is normalized without changing CA case',()=>{
   assert.equal(analysisLink(' '+OFFICIAL_CA+'\n'),ANALYSIS_HOME+'?ca='+OFFICIAL_CA);
   assert.equal(new URL(analysisLink(OFFICIAL_CA)).searchParams.get('ca'),OFFICIAL_CA);
+});
+
+test('GitHub links contain one normalized repository at the official Pages path', () => {
+  for (const input of [' Fixture/Project ', 'https://github.com/Fixture/Project.git']) {
+    const url = new URL(repositoryLink(input));
+    assert.equal(url.href, `${ANALYSIS_HOME}?repo=fixture%2Fproject`);
+    assert.equal(sharedRepository(url.search), 'fixture/project');
+  }
+  assert.equal(sharedRepository('?%72epo=Fixture%2FProject&utm_source=example'), 'fixture/project');
+  assert.equal(sharedRepository('?utm_source=example'), null);
+  assert.equal(sharedRepository(`?ca=${OFFICIAL_CA}&repo=fixture%2Fproject`), null);
+});
+
+test('invalid, duplicate and non-repository shared inputs are rejected', () => {
+  for (const input of [null, '', 'https://other.invalid/owner/repo', 'https://github.com/owner/repo/tree/main', 'https://github.com/owner/repo?private=1']) {
+    assert.throws(() => repositoryLink(input));
+  }
+  for (const query of ['?repo=', '?repo=owner%252Frepo', '?repo=owner%2Frepo&%72epo=another%2Frepo', '?repo=owner%2Frepo+', '?repo=%FF']) {
+    assert.throws(() => sharedRepository(query));
+  }
 });
