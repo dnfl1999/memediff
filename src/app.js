@@ -12,12 +12,24 @@ import { downloadBlob, pngCanvas } from './download.js';
 import { recordAnalysis } from './analytics.js';
 import { dailyRateLabel, rateDifference, rollingActivity } from './activity-rate.js';
 import { observedDuration } from './period-evidence.js';
+import { bindWatchlist } from './watchlist-ui.js';
 const $ = id => document.getElementById(id);
 const setPeriodReport = bindPeriodComparison($('period-comparison'));
 let report = null, comparison = null, days = 30, controller = null;
 let previousSnapshot = null;
 let externalLock = false;
 let importCandidate = null, importGeneration = 0;
+const recordWatchlist = bindWatchlist($('watchlist'), {
+  currentReport: () => report,
+  analyze(repo) {
+    if (externalLock || controller) return null;
+    const input = $('repo');
+    input.value = repo;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    $('token').value = '';
+    return runDirectAnalysis();
+  }
+});
 export function lockAnalysis(value) {
   externalLock = value;
   for (const id of ['analyze', 'repo', 'token', 'live-github-demo']) {
@@ -136,7 +148,10 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
     report = await fetchReport(repo, token, { signal: controller.signal });
     status(`Live GitHub query complete · API requests remaining: ${report.remaining ?? 'unknown'}`);
     loadBaseline(); render(); renderComparison(); setPeriodReport(report);
-    if (trackDirect) recordAnalysis('analysis_success', 'github');
+    if (trackDirect) {
+      recordWatchlist(repo, report);
+      recordAnalysis('analysis_success', 'github');
+    }
     return true;
   }
   catch (error) {
@@ -148,11 +163,16 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
   }
   finally { clearTimeout(timer); controller = null; lockAnalysis(externalLock); $('cancel').hidden = true; }
 }
-$('query').addEventListener('submit', async event => {
-  event.preventDefault();
-  if (externalLock || controller) return;
+async function runDirectAnalysis() {
+  if (externalLock || controller) return null;
   $('token-result').hidden = true;
-  if (await analyzeRepository($('repo').value, $('token').value, { trackDirect: true })) $('report-title').focus();
+  const success = await analyzeRepository($('repo').value, $('token').value, { trackDirect: true });
+  if (success) $('report-title').focus();
+  return success;
+}
+$('query').addEventListener('submit', event => {
+  event.preventDefault();
+  return runDirectAnalysis();
 });
 $('live-github-demo')?.addEventListener('click', () => {
   if (externalLock || controller) return;
