@@ -1,0 +1,78 @@
+import {test, expect, downloadReport} from './helpers.js';
+
+const now = Date.parse('2026-11-30T03:15:00.375Z');
+const day = 86_400_000;
+const date = age => new Date(now - age * day).toISOString();
+
+async function setup(page, unavailable) {
+  const requests = [];
+  await page.route('https://api.github.com/**', route => {
+    const url = new URL(route.request().url());
+    const name = url.pathname.split('/')[3];
+    const repo = 'fixture/' + name;
+    requests.push(url);
+    if (name === unavailable) return route.fulfill({status: 404, json: {}});
+    if (url.pathname.endsWith('/commits')) {
+      const ages = name === 'alpha' ? [1] : [1, 4, 8];
+      const symbols = ['a', 'b', 'c'];
+      return route.fulfill({json: ages.map((age, index) => ({
+        sha: symbols[index].repeat(40), commit: {committer: {date: date(age)}, message: 'Observed commit'},
+        author: {login: 'developer-' + index}
+      }))});
+    }
+    if (url.pathname.endsWith('/releases')) {
+      return route.fulfill({json: [{id: 1, name: 'Observed release', published_at: date(3),
+        html_url: 'https://github.com/' + repo + '/releases/tag/v1', prerelease: false}]});
+    }
+    return route.fulfill({json: {full_name: repo, default_branch: 'main', private: false}});
+  });
+  await page.clock.setFixedTime(now);
+  await page.goto('./');
+  const panel = page.locator('#compare-projects');
+  await panel.locator('summary').first().click();
+  return {panel, requests};
+}
+
+test('two projects share one exact window and open existing reports and exports without more requests', async ({page}, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({width: 360, height: 800});
+  const {panel, requests} = await setup(page);
+  await panel.getByLabel('GitHub repository A').fill('fixture/alpha');
+  await panel.getByLabel('GitHub repository B').fill('https://github.com/fixture/beta');
+  expect(requests).toEqual([]);
+  await panel.getByRole('button', {name: 'Compare projects'}).click();
+  await expect(panel.getByRole('status')).toHaveText('Project comparison ready.');
+  const dates = requests.filter(url => url.pathname.endsWith('/commits'));
+  expect(dates).toHaveLength(2);
+  expect(dates[0].searchParams.get('since')).toBe(dates[1].searchParams.get('since'));
+  expect(dates[0].searchParams.get('until')).toBe(dates[1].searchParams.get('until'));
+  await expect(panel.locator('.period-range')).toContainText('2026-11-30T03:15:00.375Z');
+  const beta = panel.getByRole('article', {name: 'fixture/beta comparison'});
+  await expect(beta.locator('dd')).toHaveText(['3', '1', '3', '0.1 commits/day']);
+  const afterFetch = requests.length;
+  await panel.getByLabel('Shared UTC period').selectOption('7');
+  await expect(beta.locator('dd')).toHaveText(['2', '1', '2', '0.286 commits/day']);
+  await beta.getByText('Original GitHub evidence').click();
+  await expect(beta.locator('.source-list a').first()).toHaveAttribute('href', 'https://github.com/fixture/beta/commit/' + 'a'.repeat(40));
+  await beta.getByRole('button', {name: 'Open report and exports'}).click();
+  await expect(page.locator('#report-title')).toHaveText('fixture/beta');
+  await expect(page.locator('#report-title')).toBeFocused();
+  expect(await downloadReport(page, 'json', info)).toMatchObject({schema: 1, repo: 'fixture/beta', selectedDays: 7});
+  await downloadReport(page, 'png', info);
+  expect(requests).toHaveLength(afterFetch);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('equal inputs are rejected and missing projects remain unknown beside available evidence', async ({page, diagnostics}) => {
+  diagnostics.expectedStatuses = [404];
+  const {panel, requests} = await setup(page, 'missing');
+  await panel.getByLabel('GitHub repository A').fill('Fixture/Alpha');
+  await panel.getByLabel('GitHub repository B').fill('fixture/alpha');
+  await panel.getByRole('button', {name: 'Compare projects'}).click();
+  await expect(panel.getByRole('status')).toContainText('two different GitHub repositories');
+  expect(requests).toEqual([]);
+  await panel.getByLabel('GitHub repository B').fill('fixture/missing');
+  await panel.getByRole('button', {name: 'Compare projects'}).click();
+  await expect(panel.getByRole('article', {name: 'fixture/alpha comparison'}).locator('dd').first()).toHaveText('1');
+  await expect(panel.getByRole('article', {name: 'fixture/missing comparison'})).toContainText('Unknown');
+  await expect(page.locator('#analyze')).toBeEnabled();
+});

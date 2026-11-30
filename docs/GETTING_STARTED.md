@@ -32,6 +32,8 @@ Open **Share a repository link** and choose **Copy repository link** or **Share 
 
 **My Watchlist** keeps up to 12 public repositories in this browser. Add a repository, then select **Analyze** or **Analyze again** to collect a fresh report. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
 
+Use **Compare GitHub Projects** to query two different public repositories against one shared UTC cutoff. Compare counts, daily rates and collection coverage for 7 or 30 days. **Open report and exports** opens that project's collected report for PNG or JSON download without a second query.
+
 ## Limits and help
 
 The Forks index is limited and dated. Scheduled refresh is attempted every six hours; GitHub may delay or disable scheduled runs. Associations older than 48 hours are not automatically used. A missing entry does not prove no relationship exists. Source errors, throttling and timeout are shown without automatic retries. Browser JavaScript cannot reliably distinguish a CORS denial from a general network failure; that ambiguity is stated.

@@ -13,6 +13,7 @@ import { recordAnalysis } from './analytics.js';
 import { dailyRateLabel, rateDifference, rollingActivity } from './activity-rate.js';
 import { observedDuration } from './period-evidence.js';
 import { bindWatchlist } from './watchlist-ui.js';
+import { bindProjectComparison } from './project-comparison-ui.js';
 const $ = id => document.getElementById(id);
 const setPeriodReport = bindPeriodComparison($('period-comparison'));
 let report = null, comparison = null, days = 30, controller = null;
@@ -29,6 +30,15 @@ const recordWatchlist = bindWatchlist($('watchlist'), {
     $('token').value = '';
     return runDirectAnalysis();
   }
+});
+bindProjectComparison($('compare-projects'), {
+  acquire() {
+    if (externalLock || controller) return null;
+    lockAnalysis(true);
+    return () => lockAnalysis(false);
+  },
+  openReport: openCollectedReport,
+  record: recordWatchlist
 });
 export function lockAnalysis(value) {
   externalLock = value;
@@ -133,6 +143,33 @@ function render() {
 }
 export function clearReport() { resetImport(); report = null; setPeriodReport(null); setComparison(); $('comparison').replaceChildren(); $('report').hidden = true; $('empty').hidden = true; }
 export function cancelAnalysis() { controller?.abort(); }
+function presentReport(snapshot) {
+  report = snapshot;
+  loadBaseline();
+  render();
+  renderComparison();
+  setPeriodReport(report);
+}
+function selectReportDays(selectedDays) {
+  days = selectedDays;
+  for (const button of document.querySelectorAll('[data-days]')) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.days) === days));
+  }
+}
+function openCollectedReport(snapshot, selectedDays) {
+  if (externalLock || controller) return false;
+  const input = $('repo');
+  input.value = snapshot.repo;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  $('token').value = '';
+  $('token-result').hidden = true;
+  clearReport();
+  selectReportDays(selectedDays);
+  status('Showing a report collected in the project comparison.');
+  presentReport(snapshot);
+  $('report-title').focus();
+  return true;
+}
 export async function analyzeRepository(repoInput, tokenInput = '', { trackDirect = false } = {}) {
   let repo, token;
   try { repo = parseRepo(repoInput); token = parseToken(tokenInput); } catch(e) { status(e.message, true); return false; }
@@ -145,9 +182,9 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
   $('report').hidden = true; status('Collecting public GitHub evidence…');
   if (trackDirect) recordAnalysis('analysis_start', 'github');
   try {
-    report = await fetchReport(repo, token, { signal: controller.signal });
-    status(`Live GitHub query complete · API requests remaining: ${report.remaining ?? 'unknown'}`);
-    loadBaseline(); render(); renderComparison(); setPeriodReport(report);
+    const snapshot = await fetchReport(repo, token, { signal: controller.signal });
+    status(`Live GitHub query complete · API requests remaining: ${snapshot.remaining ?? 'unknown'}`);
+    presentReport(snapshot);
     if (trackDirect) {
       recordWatchlist(repo, report);
       recordAnalysis('analysis_success', 'github');
@@ -181,7 +218,10 @@ $('live-github-demo')?.addEventListener('click', () => {
   $('query').requestSubmit();
 });
 $('cancel').addEventListener('click', () => controller?.abort());
-document.querySelectorAll('[data-days]').forEach(b => b.addEventListener('click', () => { days = Number(b.dataset.days); document.querySelectorAll('[data-days]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); if (report) render(); }));
+document.querySelectorAll('[data-days]').forEach(button => button.addEventListener('click', () => {
+  selectReportDays(Number(button.dataset.days));
+  if (report) render();
+}));
 $('save').addEventListener('click', () => { if (!report) return; try { localStorage.setItem(key(), JSON.stringify(report)); resetImport(); loadBaseline(); renderComparison(); status('Report saved as the baseline in this browser. It will be used for the next query.'); } catch { status('Could not save the baseline. Check browser storage and privacy settings.', true); } });
 $('clear').addEventListener('click', () => { if (!report) return; try { localStorage.removeItem(key()); resetImport(); setComparison(); renderComparison(); status('Local baseline cleared for this project.'); } catch { status('Could not access browser storage.', true); } });
 function download(blob, extension, snapshot = report) {

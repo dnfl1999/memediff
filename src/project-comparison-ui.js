@@ -1,0 +1,129 @@
+import { DAY, inWindow } from './core.js';
+import { dailyRateLabel, rollingActivity } from './activity-rate.js';
+import { observedCount, periodRange } from './period-evidence.js';
+import { el, link } from './report-dom.js';
+import { compareProjects } from './project-comparison.js';
+
+const count = (value, complete) => observedCount(value > 0 || complete ? value : null, complete);
+
+function summaryCard(result, days, openReport) {
+  const card = el('article', null, 'period-activity');
+  const repo = result.report?.repo ?? result.repo;
+  const title = el('h3');
+  title.append(link(repo, 'https://github.com/' + repo));
+  card.setAttribute('aria-label', repo + ' comparison');
+  card.append(title);
+  if (!result.report) {
+    card.append(el('p', 'Unknown · ' + result.error, 'warning'));
+    return card;
+  }
+  const { report } = result;
+  const metrics = report.metrics[days];
+  const rate = rollingActivity(report, days)?.rate ?? null;
+  const values = [
+    ['Commits', count(metrics.commits, report.coverage.commits)],
+    ['Public releases', count(metrics.releases, report.coverage.releases)],
+    ['Linked GitHub authors', count(metrics.contributors, report.coverage.commits)],
+    ['Daily commit rate', dailyRateLabel(rate)]
+  ];
+  const stats = el('dl', null, 'project-stats');
+  for (const [label, value] of values) stats.append(el('dt', label), el('dd', value));
+  const detail = el('details', null, 'period-evidence');
+  const candidates = [
+    report.commits.find(row => inWindow(row.date, Date.parse(report.fetchedAt), days))?.url,
+    report.releases.find(row => inWindow(row.date, Date.parse(report.fetchedAt), days))?.url,
+    ...report.evidence
+  ].filter(Boolean);
+  const sources = el('ul', null, 'source-list');
+  for (const url of new Set(candidates)) {
+    const item = el('li');
+    item.append(link(url, url));
+    sources.append(item);
+  }
+  detail.append(el('summary', 'Original GitHub evidence'), sources);
+  const button = el('button', 'Open report and exports');
+  button.type = 'button';
+  button.addEventListener('click', () => openReport(report, days));
+  card.append(
+    el('p', 'Default branch ' + (report.branch ?? 'Unavailable'), 'small'),
+    el('p', 'Commit collection ' + (report.coverage.commits ? 'complete' : 'incomplete') +
+      ' · Release collection ' + (report.coverage.releases ? 'complete' : 'incomplete'), 'small'),
+    stats, detail, button
+  );
+  return card;
+}
+
+export function bindProjectComparison(root, { acquire, openReport, record }) {
+  if (!root?.querySelector) return;
+  const form = root.querySelector('form');
+  const [first, second] = form.querySelectorAll('input');
+  const duration = form.querySelector('select');
+  const submit = form.querySelector('[type="submit"]');
+  const cancel = root.querySelector('#cancel-project-comparison');
+  const status = root.querySelector('[role="status"]');
+  const results = root.querySelector('#project-results');
+  let controller = null;
+  let applied = null;
+
+  function say(message, error = false) {
+    status.textContent = message;
+    status.classList.toggle('error', error);
+  }
+
+  function render() {
+    results.hidden = !applied;
+    results.replaceChildren();
+    if (!applied) return;
+    const days = Number(duration.value);
+    const window = periodRange(applied.now - days * DAY, applied.now + 1);
+    const cards = el('div', null, 'period-pair');
+    cards.append(...applied.projects.map(project => summaryCard(project, days, (report, selectedDays) => {
+      if (!openReport(report, selectedDays)) say('Wait for the current analysis or cancel it before opening a report.', true);
+    })));
+    results.append(el('p', 'Shared UTC observation window ' + window, 'period-range'), cards);
+  }
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (controller) return;
+    const release = acquire();
+    if (!release) {
+      say('Wait for the current analysis or cancel it before comparing projects.', true);
+      return;
+    }
+    controller = new AbortController();
+    const { signal } = controller;
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 60000);
+    applied = null;
+    render();
+    for (const control of [first, second, duration, submit]) control.disabled = true;
+    cancel.hidden = false;
+    say('Collecting both GitHub reports for the same UTC window…');
+    try {
+      const comparison = await compareProjects(first.value, second.value, { signal });
+      signal.throwIfAborted();
+      applied = comparison;
+      for (const row of applied.projects) if (row.report) record(row.repo, row.report);
+      render();
+      const available = applied.projects.filter(row => row.report).length;
+      say(available === 2 ? 'Project comparison ready.' : 'Some GitHub reports are unavailable. See the results for details.', available !== 2);
+    } catch (error) {
+      say(signal.aborted ? timedOut ? 'Project comparison timed out.' : 'Project comparison canceled.' : error.message, true);
+    } finally {
+      clearTimeout(timer);
+      controller = null;
+      for (const control of [first, second, duration, submit]) control.disabled = false;
+      cancel.hidden = true;
+      release();
+    }
+  });
+  cancel.addEventListener('click', () => controller?.abort());
+  duration.addEventListener('change', render);
+  for (const input of [first, second]) input.addEventListener('input', () => {
+    if (!applied) return;
+    applied = null;
+    render();
+    say('Select Compare projects to apply the new repositories.');
+  });
+}

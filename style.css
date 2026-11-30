@@ -338,6 +338,12 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .watchlist-items { list-style: none; padding: 0; margin: 14px 0 0; }
 .watchlist-items li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .watchlist-items h3, .watchlist-items p { margin: 0 0 6px; }
+.project-inputs label { min-width: 0; }
+.project-actions { align-items: center; margin: 12px 0; }
+.project-actions select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.project-stats { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 5px 10px; }
+.project-stats dd { margin: 0; font-weight: 700; }
+#project-results .period-evidence { margin: 12px 0; }
 .hero-actions { margin-top: 14px; }
 .hero-actions .sample-action { color: var(--lime); border-color: #40583b; }
 .hero .hero-copy > p.demo-caption { margin-top: 7px; }
