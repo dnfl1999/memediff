@@ -9,6 +9,7 @@ The software remains a free static, open-source GitHub activity research tool. T
 - Observe five external users opening samples, running a public repository, checking source evidence and downloading a report.
 - Launch v2.6.0 on Product Hunt, collect organic feedback, and compare the 24 hours before and after the actual launch. Track search ownership verification and free discovery channels in the [user acquisition project](docs/USER_ACQUISITION.md).
 - Use observed issues to prioritize analysis changes. Keep operating incidents in the existing Index Health Monitor and operations issue.
+- Follow the [growth operations record](docs/GROWTH_LOG.md) for public checks and the repository share link design after launch stabilization.
 
 ## v2.6 — First-use experience and user acquisition
 
