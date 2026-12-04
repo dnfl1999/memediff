@@ -1,6 +1,6 @@
 # Get started with MemeDiff
 
-1. Paste a public GitHub URL or `owner/repo` in the first screen and select **Analyze GitHub**. **Live GitHub Demo** queries MemeDiff. **Try Sample Report** opens recorded reports with their observation times and coverage.
+1. Paste a public GitHub URL or `owner/repo` in the first screen and select **Analyze GitHub**. **Live GitHub Demo** queries MemeDiff. **Try Sample Report** opens recorded reports with their observation times and coverage. Select **Use this repository** on a sample to fill the input, then select **Analyze GitHub** to run the query.
 2. Inspect original GitHub evidence. Check whether the collection is complete before comparing counts.
 3. Download PNG or JSON, save a browser baseline, or open **Saved Reports** to review a previous comparison.
 
@@ -18,7 +18,9 @@ Open **Solana Token Analyzer**, paste a full Solana CA, and select **Analyze Tok
 
 ## Compare and share development observations
 
-Choose **7 days** or **30 days**. Review warnings before interpreting counts; **+** marks incomplete collection. Follow original evidence links. Select **Save baseline**, then analyze the same CA/repository/branch combination later to compare observed SHA values. Comparisons remain 30-day even on a 7-day card. **Clear this project baseline** removes only that local baseline.
+Choose **7 days** or **30 days**. Check the collection warnings and follow original evidence links. A count marked **+** is a lower bound. **Unknown** means an incomplete collection could not confirm a count. Select **Save baseline**, then analyze the same CA/repository/branch combination later to compare observed SHA values. Comparisons remain 30-day even on a 7-day card. **Clear this project baseline** removes only that local baseline.
+
+Open **Original API evidence and collection scope** to see how many commit and release pages were collected and whether their last pages showed a next-page link. Fresh JSON reports include the same details under `methodology`.
 
 Select **PNG Receipt** and **JSON** after GitHub analysis succeeds. JSON retains schema 1 and all collected development evidence; it does not include the separate market panel. PNG links are printed text, not clickable. No repository match means no development receipt, not zero development. [Historical real example](examples/README.md) remains unchanged and is not current market data.
 
@@ -26,11 +28,11 @@ The daily commit rate divides observed commits by the elapsed UTC duration. **Co
 
 ## Analyze a repository directly
 
-Enter a repository in the homepage form. **Advanced GitHub tools** offers name search and an optional token address for the report. Repository-name search and a manually recorded address provide inputs for analysis. Review any independently verified connection in **Index health**. Export a JSON before switching devices if you want to import that observation later.
+Enter a repository in the homepage form or choose **Search by name** to open the repository search. Select a match to fill the repository field, then select **Analyze GitHub**. **Advanced GitHub tools** also accepts an optional token address for the report. Review any independently verified connection in **Index health**. Export a JSON before switching devices if you want to import that observation later.
 
 Open **Share a repository link** and choose **Copy repository link** or **Share repository**. The recipient gets a link with the repository field filled in and selects **Analyze GitHub** to run a current query. The link contains one repository name, such as `?repo=vitejs%2Fvite`.
 
-**My Watchlist** keeps up to 12 public repositories in this browser. Use the homepage shortcut or bookmark the page with `#watchlist` to reopen your saved list. Add a repository, then select **Analyze** or **Analyze again** to collect a fresh report. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
+**My Watchlist** keeps up to 12 public repositories in this browser. Use the homepage shortcut or bookmark the page with `#watchlist` to reopen your saved list. Select **Analyze** or **Analyze again** to collect a fresh report. Select **Compare** to fill repository A in the comparison form, then choose repository B and run the comparison. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
 
 Select **Export watchlist** to back up the saved repository names. **Import watchlist** merges the names into the current list and keeps the last saved observations of existing entries. A successful reanalysis updates a renamed repository when GitHub confirms its identity.
 

@@ -13,6 +13,10 @@
 
 소개 이미지 대체 텍스트는 “MemeDiff mobile GitHub analysis form beside a recorded MemeDiff report showing 55 commits and 0 public releases.”입니다. 홈페이지 대표 주소는 `https://dnfl1999.github.io/memediff/`입니다. 글과 이미지는 검토·승인 후 채널별로 사용합니다.
 
+영문 [전문 보고서 견본](../examples/memediff-development-intelligence-report.html)은 기존 공개 보관본으로 만든 무료 설명 자료입니다. HTML 파일은 로컬 검토본입니다. 공개 게시 전에는 검증된 공개 샘플 링크와 아래 문구를 사용합니다.
+
+> See how to read three recorded GitHub observations. Vite’s public release count is a lower bound, Hello-World has a complete zero-activity window, and MemeDiff’s observations illustrate how commit activity varies across periods.
+
 ## Product Hunt 원고
 
 **Name** — MemeDiff

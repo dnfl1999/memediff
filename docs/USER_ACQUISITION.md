@@ -2,15 +2,15 @@
 
 ## 2026-11-30 Product Hunt 출시 준비
 
-출시 대상은 **v2.6.0**입니다. 11월 27일 메이커가 확인한 예약 표시는 **2026년 12월 1일 한국 17시·베트남 15시**입니다. 출시 준비와 초기 사용 관찰 기간에는 신규 기능 개발을 보류합니다.
+출시 대상은 **v2.6.0**입니다. 11월 27일 메이커가 확인한 예약 표시는 **2026년 12월 1일 한국 17시·베트남 15시**입니다. 출시 문안에는 현재 공개된 기능만 사용하고 개발 브랜치의 변경은 별도 배포 조건을 적용합니다.
 
 | 확인 항목 | 11월 30일 결과 |
 | --- | --- |
-| Product Hunt 예약·공식 링크·배지 | 메이커 확인 기록은 **Scheduled**입니다. 메이커 대시보드 재확인과 해당 출시의 공식 URL·Embed 코드는 접근 대기입니다. [출시 링크와 배지](#product-hunt-출시-링크와-홈페이지-배지) |
+| Product Hunt 예약·공식 링크·배지 | 메이커 확인 기록은 **Scheduled**입니다. 11월 30일 비로그인 공개 검색에서 검증할 수 있는 출시 링크를 찾지 못했습니다. 실제 공개 시각, 업보트·댓글, 공식 URL과 배지는 미확인입니다. [출시 링크와 배지](#product-hunt-출시-링크와-홈페이지-배지) |
 | Umami 사전 관측 | MemeDiff 대시보드 접근 대기입니다. 현재 방문자·이벤트는 미확인입니다. 확인된 11월 27일 관측과 출시 전후 집계 구간은 [측정 기록](#출시-전후-24시간-비교)에 있습니다. |
-| AlternativeTo | **공개 등록 확인.** 11월 27일에 등록된 앱 페이지가 로그인 없이 공개됐고 공식 홈페이지와 GitHub를 연결합니다. 공개 페이지의 댓글·리뷰는 0건입니다. [공개 등록 페이지](https://alternativeto.net/software/memediff/about/) |
-| GitHub Community | **Unanswered**, 공개 댓글 2건으로 외부 기술 의견 1건과 자동 안내 1건입니다. 두 댓글의 하위 답글은 각각 0건입니다. MemeDiff 저장소에는 운영 이슈 1건과 사용자 피드백 이슈 0건이 있습니다. [게시글과 댓글](https://github.com/orgs/community/discussions/214158?sort=new) · [저장소 이슈](https://github.com/dnfl1999/memediff/issues?q=is%3Aissue) |
-| Hashnode | Vite 사례의 관측 시각, 집계 범위, 원본 대조 절차를 검토해 게시용 원고를 준비했습니다. 편집기 접근과 비공개 초안 저장 확인은 대기입니다. [게시용 원고](acquisition/LAUNCH_KIT.md#hashnode-기술-글) |
+| AlternativeTo | **공개 등록 확인.** 비로그인 공개 페이지에 좋아요 0개와 댓글 0건이 표시됩니다. 이 수치로 홈페이지 방문이나 실제 분석을 추정하지 않습니다. [공개 등록 페이지](https://alternativeto.net/software/memediff/about/) |
+| GitHub Community | 확인된 기록은 외부 기술 의견 1건, 자동 안내 1건, 운영자 답글 1건입니다. 작성자의 실제 이용 여부는 미확인입니다. [기존 기록](#github-community-댓글과-피드백) |
+| Hashnode | Vite의 관측 시각, 집계 범위, 원본 대조 절차를 담은 원고가 있습니다. 공개 검색에서 검증할 수 있는 글을 찾지 못했습니다. 편집기와 계정의 비공개 초안 상태는 미확인입니다. [게시용 원고](acquisition/LAUNCH_KIT.md#hashnode-기술-글) |
 
 ## 2026-11-27 실행 기록
 
@@ -54,7 +54,7 @@ MemeDiff의 사전 출시 대시보드에서 예약 시각, 해당 출시 링크
 11월 27일 18시 07분 KST에 외부 작성자가 다음 기술 의견을 남겼습니다. [기술 의견 원문](https://github.com/orgs/community/discussions/214158#discussioncomment-19946163)
 
 - **기간 비교**에서 일·주당 활동률과 원시 건수를 함께 제시하고, 주간 통계 API의 집계값은 추세 확인에 활용하자는 제안입니다. [GitHub 저장소 통계 API](https://docs.github.com/en/rest/metrics/statistics#get-the-last-year-of-commit-activity)
-- **부분 수집**에서는 가져온 페이지 수와 다음 페이지 유무를 보고서와 JSON에 남기고, 어떤 커밋 날짜를 기준으로 삼는지 표시하자는 제안입니다. 현재 v2.6.0은 기본 브랜치의 커미터 시각을 사용하고 불완전 수집 상태와 경고를 내보냅니다. [수집 코드](../src/github.js) · [JSON 내보내기](../src/app.js)
+- **부분 수집**에서는 가져온 페이지 수와 다음 페이지 유무를 보고서와 JSON에 남기고, 어떤 커밋 날짜를 기준으로 삼는지 표시하자는 제안입니다. 공개 v2.6.0은 기본 브랜치의 커미터 시각과 불완전 수집 상태를 표시합니다. 로컬 개발본은 받은 페이지 수와 마지막 응답에서 관측한 다음 페이지 링크 상태를 보고서와 JSON에 표시하며, 운영 반영은 배포 검증 대기입니다. [수집 코드](../src/github.js) · [수집 범위 읽기](GETTING_STARTED.md#compare-and-share-development-observations)
 - **API 호출**에서는 요청당 100건, 캐시와 ETag, 남은 요청 수와 재개 시각 안내, 선택적 인증을 제안했습니다. 현재 코드에 요청당 100건과 제한 헤더 확인이 있습니다. GitHub가 문서화한 `304`의 기본 한도 제외 조건에는 `Authorization` 헤더가 포함됩니다. [수집 코드](../src/github.js) · [GitHub 조건부 요청 안내](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)
 
 #### 외부 댓글 답글

@@ -19,6 +19,16 @@ test('receipt uses selected UTC window, lower bounds and only in-window evidence
   assert.equal(empty.evidenceUrl, null);
   assert.equal(receiptData({ ...report, commits: [] }, 30, null).evidenceUrl, report.releases[0].url);
 });
+test('receipt labels an incomplete empty count unknown while a complete zero stays zero', () => {
+  const empty = {
+    ...report,
+    metrics: { ...report.metrics, 7: { commits: 0, releases: 0, contributors: 0, unattributed: 0 } },
+    commits: []
+  };
+  assert.deepEqual(receiptData(empty, 7, null).counts, ['Unknown', '0', 'Unknown']);
+  assert.deepEqual(receiptData({ ...empty, coverage: { commits: true, releases: true } }, 7, null).counts,
+    ['0', '0', '0']);
+});
 test('receipt labels comparison as 30-day even for a 7-day card and rejects unsafe evidence', () => {
   const r = receiptData({ ...report, commits: [{ date: report.fetchedAt, url: 'javascript:alert(1)' }] }, 7,
     { previousAt: report.fetchedAt, observed: ['a'], missing: [], partial: true });

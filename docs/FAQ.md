@@ -12,9 +12,9 @@ Public default-branch commits using their committer timestamps, public releases 
 
 Compare the branch, date field, exact rolling 7/30-day UTC window, pagination limits and account attribution rules. Separate API requests are not one atomic snapshot. A later query can return different data. See [methodology](../README.md#methodology-and-limitations).
 
-### What does `+` or “PARTIAL OBSERVATION” mean?
+### What do `+`, “Unknown” and “PARTIAL OBSERVATION” mean?
 
-Collection stopped at an error or cap (up to 1,000 commits / 500 releases). Counts are lower bounds within the observed data. `0+` does not mean no development occurred. Review warnings and JSON evidence; do not share it as a complete total.
+A partial observation can result from a collection error or a cap of 1,000 commits or 500 releases. A count marked `+` is a lower bound. **Unknown** appears when an incomplete collection yielded no confirmed count. Older receipts may show `0+` in that case. Check the warnings and JSON evidence before comparing or sharing counts.
 
 ### What should I do about 403, 429 or 404?
 

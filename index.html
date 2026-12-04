@@ -31,12 +31,12 @@
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <h1 id="hero-title">Is your crypto project <em>being built?</em></h1>
-        <p>Inspect real GitHub activity. Check commits, releases and source evidence.</p>
+        <h1 id="hero-title">Inspect public <em>GitHub activity</em></h1>
+        <p>Review commits and releases, follow source links, and download a report.</p>
         <form id="query" class="hero-query" novalidate>
           <label for="repo">Public GitHub repository</label>
           <div class="hero-input"><input id="repo" autocapitalize="none" inputmode="url" name="repo" placeholder="https://github.com/owner/repo" required maxlength="250" autocomplete="off" spellcheck="false" aria-describedby="repo-help"><button id="analyze" class="primary" type="submit">Analyze GitHub</button><button id="cancel" type="button" hidden>Cancel</button></div>
-          <p id="repo-help" class="small">Paste a GitHub URL or enter owner/repo.</p>
+          <p id="repo-help" class="small">Paste a GitHub URL, enter owner/repo, or <a id="find-project" class="sample-source" href="#repo-search">search by name</a>.</p>
         </form>
         <p id="status" role="status" aria-live="polite"></p>
         <p id="repo-share-prefill" class="small" role="status" aria-live="polite"></p>
@@ -154,7 +154,7 @@
           <p class="sample-metrics"><span><strong>127</strong> commits</span><span><strong>14+</strong> releases</span></p>
           <p class="sample-detail">Commit collection complete. Release collection reached the 500-record API cap, so 14 is the observed count.</p>
           <div class="actions"><a class="button" href="./assets/examples/vitejs-vite.png" target="_blank" rel="noopener">View PNG</a><a class="button" href="./assets/examples/vitejs-vite.json" download>Download JSON</a></div>
-          <div class="sample-links"><a class="sample-source" href="./cases/vite.html">Read case study</a><a class="sample-source" href="https://github.com/vitejs/vite">Source repository ↗</a></div>
+          <div class="sample-links"><a class="sample-source" href="./?repo=vitejs%2Fvite#query" data-sample-repository>Use this repository</a><a class="sample-source" href="./cases/vite.html">Read case study</a><a class="sample-source" href="https://github.com/vitejs/vite">Source repository ↗</a></div>
         </article>
         <article id="sample-hello-world" class="panel sample-card" aria-labelledby="sample-hello-world-title">
           <h3 id="sample-hello-world-title">octocat/Hello-World</h3>
@@ -163,7 +163,7 @@
           <p class="sample-metrics"><span><strong>0</strong> commits</span><span><strong>0</strong> releases</span></p>
           <p class="sample-detail">This public example repository returned complete collections for both measures in the selected window.</p>
           <div class="actions"><a class="button" href="./assets/examples/octocat-hello-world.png" target="_blank" rel="noopener">View PNG</a><a class="button" href="./assets/examples/octocat-hello-world.json" download>Download JSON</a></div>
-          <div class="sample-links"><a class="sample-source" href="./cases/hello-world.html">Read case study</a><a class="sample-source" href="https://github.com/octocat/Hello-World">Source repository ↗</a></div>
+          <div class="sample-links"><a class="sample-source" href="./?repo=octocat%2Fhello-world#query" data-sample-repository>Use this repository</a><a class="sample-source" href="./cases/hello-world.html">Read case study</a><a class="sample-source" href="https://github.com/octocat/Hello-World">Source repository ↗</a></div>
         </article>
         <article id="sample-memediff" class="panel sample-card" aria-labelledby="sample-memediff-title">
           <h3 id="sample-memediff-title">dnfl1999/memediff</h3>
@@ -172,7 +172,7 @@
           <p class="sample-metrics"><span><strong>55</strong> commits</span><span><strong>0</strong> releases</span></p>
           <p class="sample-detail">6 commits in the first 15 days and 49 in the next 15, split at Nov 11, 06:38:28.639 UTC.</p>
           <div class="actions"><a class="button" href="./assets/examples/dnfl1999-memediff.png" target="_blank" rel="noopener">View PNG</a><a class="button" href="./assets/examples/dnfl1999-memediff.json" download>Download JSON</a></div>
-          <div class="sample-links"><a class="sample-source" href="./cases/memediff.html">Read case study</a><a class="sample-source" href="https://github.com/dnfl1999/memediff">Source repository ↗</a></div>
+          <div class="sample-links"><a class="sample-source" href="./?repo=dnfl1999%2Fmemediff#query" data-sample-repository>Use this repository</a><a class="sample-source" href="./cases/memediff.html">Read case study</a><a class="sample-source" href="https://github.com/dnfl1999/memediff">Source repository ↗</a></div>
         </article>
       </div>
     </section>

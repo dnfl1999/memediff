@@ -9,3 +9,7 @@ export function formatDate(value) {
   return Number.isFinite(date.getTime()) ? dates.format(date) : 'Unknown date';
 }
 export function formatNumber(value) { return numbers.format(value); }
+export function formatObservedCount(value, complete) {
+  if (!complete && value === 0) return 'Unknown';
+  return `${formatNumber(value)}${complete ? '' : '+'}`;
+}

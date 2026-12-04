@@ -423,6 +423,11 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
   min-height: 8px;
   background: repeating-linear-gradient(135deg, var(--line) 0 2px, var(--muted) 2px 3px);
 }
+.metric strong.metric-value-unknown {
+  font-size: clamp(15px, 4.2vw, 32px);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
 .report-repository-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
 .watchlist-week-evidence { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 6px 0; }
 .watchlist-week-evidence a { color: var(--cyan); text-decoration: underline; text-underline-offset: 3px; }

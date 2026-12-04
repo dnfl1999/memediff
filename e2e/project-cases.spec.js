@@ -47,6 +47,8 @@ test.describe('static observation evidence', () => {
       await expect(page).toHaveURL(new RegExp(`/cases/${sample.name}\\.html$`));
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('head link[rel=canonical]')).toHaveAttribute('href', `https://dnfl1999.github.io/memediff/cases/${sample.name}.html`);
+      await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', `https://dnfl1999.github.io/memediff/cases/${sample.name}.html`);
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', `https://dnfl1999.github.io/memediff/assets/examples/${sample.asset}.png`);
       await expect(page.locator('script')).toHaveCount(0);
       await expect(page.locator('.case-facts dd')).toHaveText(sample.counts);
       await expect(page.getByText(sample.detail)).toBeVisible();

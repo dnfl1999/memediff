@@ -127,6 +127,25 @@ function clearPrefill() {
   prefill.classList.remove('error');
 }
 repoInput.addEventListener('input', clearPrefill);
+for (const link of document.querySelectorAll('a[data-sample-repository]')) {
+  link.addEventListener('click', event => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const repo = sharedRepository(new URL(link.href).search);
+    if (!repo) return;
+    event.preventDefault();
+    if (repoInput.disabled) {
+      prefill.textContent = 'Wait for the current analysis before choosing a sample repository.';
+      prefill.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    // Stay on this page so an existing GitHub cooldown still applies when the user submits.
+    repoInput.value = repo;
+    $('token').value = '';
+    repoInput.dispatchEvent(new Event('input', { bubbles: true }));
+    prefill.textContent = 'Sample repository loaded. Select Analyze GitHub to query it.';
+    repoInput.focus();
+  });
+}
 $('query').addEventListener('submit', () => {
   repoShare.reset();
   clearPrefill();

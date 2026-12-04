@@ -39,7 +39,10 @@ test('partial receipt does not present missing activity as a complete zero', asy
   await mockGitHub(page, { commitError: 503 }); await page.goto('./'); await analyze(page);
   await recordCanvasText(page); await downloadReport(page, 'png', testInfo);
   const lines = await page.evaluate(() => window.receiptText);
-  expect(lines).toContain('PARTIAL OBSERVATION — counts marked + are lower bounds');
-  expect(lines).toContain('0+');
+  expect(lines).toContain('PARTIAL OBSERVATION · Counts marked + are lower bounds');
+  const countsStart = lines.indexOf('COMMITS');
+  expect(lines.slice(countsStart, countsStart + 6)).toEqual([
+    'COMMITS', 'Unknown', 'PUBLIC RELEASES', '2', 'LINKED CONTRIBUTORS', 'Unknown'
+  ]);
   expect(lines.some(s => s.includes('Commits: INCOMPLETE'))).toBe(true);
 });
