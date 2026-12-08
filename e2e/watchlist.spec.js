@@ -27,6 +27,11 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
   await expect(watch).toContainText('Daily rate');
   await expect(watch.getByRole('link', { name: 'Observed commit' })).toHaveAttribute('href', /^https:\/\/github\.com\/fixture\/project\/commit\/[a-f0-9]{40}$/);
 
+  await watch.getByRole('button', { name: `Compare ${repo}`, exact: true }).click();
+  await expect(page.locator('#project-a')).toHaveValue(repo);
+  await expect(page.locator('#project-b')).toBeFocused();
+  expect(api.requests).toEqual(before);
+
   await reportActions.getByRole('button', { name: 'Compare with another' }).click();
   await expect(page.locator('#project-a')).toHaveValue(repo);
   await expect(page.locator('#project-b')).toBeFocused();

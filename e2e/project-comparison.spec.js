@@ -76,3 +76,33 @@ test('equal inputs are rejected and missing projects remain unknown beside avail
   await expect(panel.getByRole('article', {name: 'fixture/missing comparison'})).toContainText('Unknown');
   await expect(page.locator('#analyze')).toBeEnabled();
 });
+
+test('a shared comparison restores projects and period before any GitHub request', async ({page}, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({width: 360, height: 800});
+  const {panel, requests} = await setup(page);
+  await panel.getByLabel('GitHub repository A').fill('https://github.com/Fixture/Alpha');
+  await panel.getByLabel('GitHub repository B').fill('fixture/beta');
+  await panel.getByLabel('Shared UTC period').selectOption('7');
+  await panel.getByText('Share comparison link', {exact: true}).click();
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable: true, value: undefined}));
+  await panel.getByRole('button', {name: 'Copy comparison link'}).click();
+  const field = panel.getByRole('textbox', {name: 'Comparison link', exact: true});
+  await expect(field).toHaveValue('https://dnfl1999.github.io/memediff/?compare=fixture%2Falpha&compare=fixture%2Fbeta&days=7#compare-projects');
+  await expect(field).toBeFocused();
+  const url = new URL(await field.inputValue());
+  await panel.getByLabel('Shared UTC period').selectOption('30');
+  await expect(field).toBeHidden();
+  expect(requests).toEqual([]);
+
+  await page.goto(`./${url.search}${url.hash}`);
+  await expect(panel.getByLabel('GitHub repository A')).toHaveValue('fixture/alpha');
+  await expect(panel.getByLabel('GitHub repository B')).toHaveValue('fixture/beta');
+  await expect(panel.getByLabel('Shared UTC period')).toHaveValue('7');
+  await expect(panel.locator('#project-status')).toContainText('Shared comparison loaded');
+  await expect(panel.locator('#project-results')).toBeHidden();
+  expect(requests).toEqual([]);
+  await panel.getByRole('button', {name: 'Compare projects'}).click();
+  await expect(panel.locator('#project-status')).toHaveText('Project comparison ready.');
+  expect(requests.filter(request => request.pathname.endsWith('/commits'))).toHaveLength(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

@@ -54,7 +54,7 @@ test('indexable case studies point to the archived periods and original sample f
     assert.ok(homepage.includes(`href="./${path}"`));
     assert.ok(sitemap.includes(`<loc>${url}</loc>`));
     assert.ok(html.includes(`rel="canonical" href="${url}"`));
-    assert.ok(html.includes(`href="../?repo=${encodeURIComponent(repo)}"`));
+    assert.ok(html.includes(`href="../?repo=${encodeURIComponent(repo)}#query"`));
     for (const time of [report.since, report.fetchedAt]) assert.ok(html.includes(`datetime="${time}"`));
     for (const type of ['json', 'png']) assert.ok(html.includes(`href="../assets/examples/${name}.${type}"`));
   }

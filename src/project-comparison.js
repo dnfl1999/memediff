@@ -1,10 +1,8 @@
-import { parseRepo } from './core.js';
+import { parseProjectPair } from './core.js';
 import { fetchReport } from './github.js';
 
 export async function compareProjects(first, second, { now = Date.now(), signal, read = fetchReport } = {}) {
-  const a = parseRepo(first);
-  const b = parseRepo(second);
-  if (a === b) throw new Error('Enter two different GitHub repositories.');
+  const [a, b] = parseProjectPair(first, second);
 
   async function observe(repo) {
     signal?.throwIfAborted();

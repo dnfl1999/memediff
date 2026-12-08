@@ -40,3 +40,14 @@ These PNG and schema 1 JSON files are original 30-day downloads made from live p
 | `dnfl1999/memediff` | `06:38:28.639` | Activity varies across two equal windows in MemeDiff itself | 6 commits in the first 15 days and 49 in the second. The split is `2026-11-11T06:38:28.639Z`, included in the second interval. | [PNG](../../assets/examples/dnfl1999-memediff.png) · [JSON](../../assets/examples/dnfl1999-memediff.json) |
 
 The observations cover the recorded windows and GitHub sources. Assess code quality, project legitimacy and token risk separately. [Open the homepage samples](https://dnfl1999.github.io/memediff/#samples)
+
+## Generate a report from archived observations
+
+From the repository root, run the generator with MemeDiff JSON exports from the public GitHub analyzer. Leave the optional token field empty when collecting the exports. The generator reads local files and uses the UTC window shared by the selected observations.
+
+```sh
+node scripts/generate-development-report.mjs --output development-report.html assets/examples/vitejs-vite.json assets/examples/dnfl1999-memediff.json
+node scripts/generate-development-report.mjs --format json --full-evidence --output development-evidence.json assets/examples/vitejs-vite.json assets/examples/dnfl1999-memediff.json
+```
+
+Open the HTML locally to inspect the counts, coverage and original evidence. Use `--start` and `--end` together to choose a UTC period within the shared window. The JSON includes collection bounds and source hashes. `--full-evidence` includes every archived commit and release in that window, subject to the coverage of the original exports. Use `--help` for the full option list. [View the sample report](memediff-development-intelligence-report.html)

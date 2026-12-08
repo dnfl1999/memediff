@@ -2,9 +2,14 @@ import {test,expect,mockGitHub,downloadReport} from './helpers.js';
 const ca='DPcyk5GUWkjtZV6PXzrxsAyAUKGZ4pkUsHb9cFnBfork';
 async function open(page){await page.goto('./');await page.locator('#advanced > summary').click();await page.locator('#advanced details > summary').click();}
 test('name search supports keyboard selection, safe text and existing analysis',async({page},info)=>{
- await mockGitHub(page);let searches=0;
+ if(info.project.name==='mobile')await page.setViewportSize({width:360,height:800});
+ const api=await mockGitHub(page);let searches=0;
  await page.route('https://api.github.com/search/repositories?**',route=>{searches++;return route.fulfill({json:{items:[{full_name:'fixture/project',private:false,description:'<img src=x onerror=alert(1)>'}],incomplete_results:true}});});
- await open(page);
+ await page.goto('./');
+ await page.getByRole('link',{name:'Search by name'}).press('Enter');
+ await expect(page.locator('#search-name')).toBeFocused();
+ expect(searches).toBe(0);
+ expect(api.requests).toEqual([]);
  await page.locator('#repo').fill('previous/example');
  await page.locator('#repo-share summary').click();
  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable: true, value: undefined}));
@@ -14,6 +19,7 @@ test('name search supports keyboard selection, safe text and existing analysis',
  const select=page.getByRole('button',{name:'Select fixture/project',exact:true});await expect(select).toBeVisible();await expect(page.locator('#discovery-status')).toContainText('incomplete');await expect(page.locator('#discovery-results img')).toHaveCount(0);
  await select.focus();await page.keyboard.press('Enter');await expect(page.locator('#repo')).toBeFocused();await expect(page.locator('#repo')).toHaveValue('fixture/project');
  await expect(page.locator('#repo-share-fallback')).toBeHidden();
+ expect(api.requests).toEqual([]);
  await page.locator('#analyze').click();await expect(page.locator('#report')).toBeVisible();expect(searches).toBe(1);await page.screenshot({path:info.outputPath('discovery.png'),fullPage:true});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

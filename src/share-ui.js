@@ -1,9 +1,9 @@
-import {analysisLink, nativeShareLink, repositoryLink, sharedRepository, sharedToken} from './share.js';
+import {analysisLink, nativeShareLink, projectComparisonLink, repositoryLink, sharedRepository, sharedToken} from './share.js';
 import {OFFICIAL_CA} from './token-data.js';
 
 const $ = id => document.getElementById(id);
 
-function bindShare({input, copyButton, shareButton, fallback, field, status, makeLink, instructions, copied, updateContext}) {
+function bindShare({inputs, copyButton, shareButton, fallback, field, status, makeLink, instructions, copied, updateContext}) {
   let revision = 0;
   let busy = false;
 
@@ -54,7 +54,7 @@ function bindShare({input, copyButton, shareButton, fallback, field, status, mak
     const attempt = ++revision;
     let url;
     try {
-      url = makeLink(input.value);
+      url = makeLink();
     } catch (error) {
       clearLink();
       message(error.message, true);
@@ -82,7 +82,7 @@ function bindShare({input, copyButton, shareButton, fallback, field, status, mak
     }
   }
 
-  input.addEventListener('input', reset);
+  for (const input of inputs) input.addEventListener('input', reset);
   copyButton.addEventListener('click', () => run('copy'));
   shareButton.addEventListener('click', () => run('share'));
   return {reset, message};
@@ -96,8 +96,8 @@ function tokenContext() {
 }
 
 const tokenShare = bindShare({
-  input: tokenInput, copyButton: $('copy-analysis-link'), shareButton: $('native-share'),
-  fallback: $('share-fallback'), field: $('analysis-link'), status: $('share-status'), makeLink: analysisLink,
+  inputs: [tokenInput], copyButton: $('copy-analysis-link'), shareButton: $('native-share'),
+  fallback: $('share-fallback'), field: $('analysis-link'), status: $('share-status'), makeLink: () => analysisLink(tokenInput.value),
   instructions: 'Share only the CA currently in the input. Recipients choose when to run a fresh query.',
   copied: 'Analysis link copied. Only the CA is included; no report or saved baseline is shared.', updateContext: tokenContext
 });
@@ -117,8 +117,8 @@ try {
 const repoInput = $('repo');
 const prefill = $('repo-share-prefill');
 const repoShare = bindShare({
-  input: repoInput, copyButton: $('copy-repo-link'), shareButton: $('native-repo-share'),
-  fallback: $('repo-share-fallback'), field: $('repo-link'), status: $('repo-share-status'), makeLink: repositoryLink,
+  inputs: [repoInput], copyButton: $('copy-repo-link'), shareButton: $('native-repo-share'),
+  fallback: $('repo-share-fallback'), field: $('repo-link'), status: $('repo-share-status'), makeLink: () => repositoryLink(repoInput.value),
   instructions: 'The link fills the repository field. Recipients choose when to run an analysis.',
   copied: 'Repository link copied.'
 });
@@ -127,6 +127,25 @@ function clearPrefill() {
   prefill.classList.remove('error');
 }
 repoInput.addEventListener('input', clearPrefill);
+for (const link of document.querySelectorAll('a[data-sample-repository]')) {
+  link.addEventListener('click', event => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const repo = sharedRepository(new URL(link.href).search);
+    if (!repo) return;
+    event.preventDefault();
+    if (repoInput.disabled) {
+      prefill.textContent = 'Wait for the current analysis before choosing a sample repository.';
+      prefill.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    // Stay on this page so an existing GitHub cooldown still applies when the user submits.
+    repoInput.value = repo;
+    $('token').value = '';
+    repoInput.dispatchEvent(new Event('input', { bubbles: true }));
+    prefill.textContent = 'Sample repository loaded. Select Analyze GitHub to query it.';
+    repoInput.focus();
+  });
+}
 $('query').addEventListener('submit', () => {
   repoShare.reset();
   clearPrefill();
@@ -141,3 +160,13 @@ try {
   prefill.textContent = 'Invalid shared repository. Enter a public GitHub repository to continue.';
   prefill.classList.add('error');
 }
+
+const projectA = $('project-a'), projectB = $('project-b'), projectDays = $('project-days');
+bindShare({
+  inputs: [projectA, projectB, projectDays],
+  copyButton: $('copy-project-link'), shareButton: $('native-project-share'),
+  fallback: $('project-share-fallback'), field: $('project-link'), status: $('project-share-status'),
+  makeLink: () => projectComparisonLink(projectA.value, projectB.value, Number(projectDays.value)),
+  instructions: 'Recipients can run a fresh comparison using the same repositories and period.',
+  copied: 'Comparison link copied.'
+});

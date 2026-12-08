@@ -34,12 +34,14 @@ async function analytics(t, { url = 'https://dnfl1999.github.io/memediff/', refe
     listeners.get('click')?.({ target: new ClickedLink(href), isTrusted }) };
 }
 
-test('home analytics sends only fixed fields and counts known case link clicks as sample opens', async t => {
+test('home analytics sends only fixed fields and counts known evidence links as sample opens', async t => {
   const client = await analytics(t, {
     url: 'https://dnfl1999.github.io/memediff/?repo=private%2Fvalue&ca=private-token#query',
     referrer: 'https://www.producthunt.com/posts/private-path?visitor=private-id'
   });
   client.click('./cases/vite.html');
+  client.click('./reports/index.html');
+  client.click('./reports/index.html?contact=private');
   client.click('./cases/memediff.html?repo=private');
   client.click('#samples', false);
   client.recordAnalysis('analysis_start', 'github');
@@ -47,7 +49,7 @@ test('home analytics sends only fixed fields and counts known case link clicks a
   client.recordReportDownload('png');
   await Promise.resolve();
   assert.deepEqual(client.captured.map(row => row.body.payload.name ?? 'pageview'),
-    ['pageview', 'sample_open', 'analysis_start', 'report_download_requested']);
+    ['pageview', 'sample_open', 'sample_open', 'analysis_start', 'report_download_requested']);
   assert.ok(client.captured.every(row => row.body.payload.url === '/memediff/' &&
     row.body.payload.referrer === 'https://producthunt.com' && row.credentials === 'omit' && row.referrerPolicy === 'no-referrer'));
   assert.doesNotMatch(JSON.stringify(client.captured), /private/);

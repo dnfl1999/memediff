@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analysisLink, repositoryLink, sharedRepository, sharedToken, ANALYSIS_HOME} from '../src/share.js';
+import {analysisLink, projectComparisonLink, repositoryLink, sharedProjectComparison, sharedRepository, sharedToken, ANALYSIS_HOME} from '../src/share.js';
 import {OFFICIAL_CA} from '../src/token-data.js';
 const other='11111111111111111111111111111111';
 test('analysis links use the fixed official Pages path and one exact CA only',()=>{
@@ -50,4 +50,28 @@ test('invalid, duplicate and non-repository shared inputs are rejected', () => {
   for (const query of ['?repo=', '?repo=owner%252Frepo', '?repo=owner%2Frepo&%72epo=another%2Frepo', '?repo=owner%2Frepo+', '?repo=%FF']) {
     assert.throws(() => sharedRepository(query));
   }
+});
+
+test('comparison links round-trip both normalized repositories and the selected UTC period', () => {
+  for (const days of [7, 30]) {
+    const url = new URL(projectComparisonLink(' https://github.com/Fixture/Alpha.git ', 'fixture/BETA', days));
+    assert.equal(url.origin + url.pathname, ANALYSIS_HOME);
+    assert.deepEqual([...url.searchParams], [['compare', 'fixture/alpha'], ['compare', 'fixture/beta'], ['days', String(days)]]);
+    assert.equal(url.hash, '#compare-projects');
+    assert.deepEqual(sharedProjectComparison(url.search), {repositories: ['fixture/alpha', 'fixture/beta'], days});
+    assert.equal(sharedProjectComparison(`${url.search}&repo=fixture%2Fother`), null);
+    assert.equal(sharedProjectComparison(`${url.search}&ca=${OFFICIAL_CA}`), null);
+  }
+  assert.equal(sharedProjectComparison('?utm_source=example'), null);
+});
+
+test('comparison links reject duplicate, noncanonical and incomplete selections', () => {
+  const pair = '?compare=fixture%2Falpha&compare=fixture%2Fbeta';
+  for (const query of [pair, `${pair}&days=1`, `${pair}&days=7&days=30`, `${pair}&days=7&compare=fixture%2Fother`,
+    '?compare=fixture%2Falpha&compare=Fixture%2FAlpha&days=7', '?compare=fixture%2Falpha&compare=https%3A%2F%2Fgithub.com%2Ffixture%2Fbeta&days=7',
+    '?compare=fixture%2Falpha&compare=fixture%252Fbeta&days=7']) {
+    assert.throws(() => sharedProjectComparison(query));
+  }
+  assert.throws(() => projectComparisonLink('fixture/alpha', 'Fixture/Alpha', 7));
+  assert.throws(() => projectComparisonLink('fixture/alpha', 'fixture/beta', 14));
 });

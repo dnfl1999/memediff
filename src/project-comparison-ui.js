@@ -3,6 +3,7 @@ import { dailyRateLabel, hasActivityObservation, rollingActivity } from './activ
 import { observedCount, periodRange } from './period-evidence.js';
 import { el, link } from './report-dom.js';
 import { compareProjects } from './project-comparison.js';
+import { sharedProjectComparison } from './share.js';
 
 const count = (value, complete) => observedCount(value > 0 || complete ? value : null, complete);
 
@@ -60,7 +61,7 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
   const duration = form.querySelector('select');
   const submit = form.querySelector('[type="submit"]');
   const cancel = root.querySelector('#cancel-project-comparison');
-  const status = root.querySelector('[role="status"]');
+  const status = root.querySelector('#project-status');
   const results = root.querySelector('#project-results');
   let controller = null;
   let applied = null;
@@ -126,4 +127,17 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     render();
     say('Select Compare projects to apply the new repositories.');
   });
+
+  try {
+    const shared = sharedProjectComparison(window.location.search);
+    if (shared) {
+      [first.value, second.value] = shared.repositories;
+      duration.value = String(shared.days);
+      root.open = true;
+      say('Shared comparison loaded. Select Compare projects to query GitHub.');
+    }
+  } catch {
+    if (window.location.hash === '#compare-projects') root.open = true;
+    if (root.open) say('Invalid comparison link. Enter two different public GitHub repositories and choose a period.', true);
+  }
 }

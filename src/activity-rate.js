@@ -29,3 +29,22 @@ export function rollingActivity(report, days) {
   const durationMs = end - start;
   return { start, end, durationMs, rate: dailyCommitRate(report.metrics?.[days]?.commits, durationMs, report.coverage?.commits) };
 }
+
+export function dailyActivityBuckets(window, commits, releases) {
+  if (!window) return [];
+  const firstDay = Math.floor(window.start / DAY) * DAY;
+  const lastDay = Math.floor(window.end / DAY) * DAY;
+  const buckets = new Map();
+  for (let day = firstDay; day <= lastDay; day += DAY) {
+    buckets.set(day, { date: new Date(day).toISOString().slice(0, 10), commits: [], releases: [] });
+  }
+  for (const [kind, records] of [['commits', commits], ['releases', releases]]) {
+    for (const record of records) {
+      const time = utcMillis(record.date);
+      if (time >= window.start && time <= window.end) {
+        buckets.get(Math.floor(time / DAY) * DAY)[kind].push(record);
+      }
+    }
+  }
+  return [...buckets.values()];
+}

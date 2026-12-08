@@ -1,0 +1,49 @@
+name: Report format feedback
+description: Ask a technical question or suggest an improvement to the open-source reports.
+title: '[Feedback] Report format '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help improve the free, open-source analysis and reports. GitHub posts your username and feedback publicly. Use public repositories and omit contact details, credentials, and confidential information.
+  - type: textarea
+    id: question
+    attributes:
+      label: What did you try to verify?
+      description: Describe the task, any issue you hit, and what would have helped.
+    validations:
+      required: true
+  - type: input
+    id: repository
+    attributes:
+      label: Public GitHub repository (optional)
+      placeholder: https://github.com/owner/repo
+  - type: input
+    id: comparison
+    attributes:
+      label: Comparison repository (optional)
+      description: Include a second public repository if you compared projects.
+      placeholder: https://github.com/owner/another-repo
+  - type: input
+    id: dates
+    attributes:
+      label: Observation dates in UTC (optional)
+      placeholder: 2026-11-09 through 2026-11-15
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Evidence your feedback covers (optional)
+      multiple: true
+      options:
+        - Commits and activity rates
+        - Public releases and prereleases
+        - Comparison between observations
+        - Source links or collection coverage
+  - type: dropdown
+    id: format
+    attributes:
+      label: Format you used (optional)
+      options:
+        - Web report or HTML sample
+        - PNG receipt
+        - Evidence JSON

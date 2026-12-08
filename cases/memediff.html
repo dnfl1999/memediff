@@ -5,8 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>MemeDiff GitHub activity across two 15-day windows</title>
-  <meta name="description" content="Compare MemeDiff’s observed GitHub activity in two consecutive UTC windows with 6 and 49 commits, measured from the same archived report.">
+  <meta name="description" content="Compare 6 and 49 MemeDiff commits across consecutive 15-day UTC windows. See the exact cutoff and reproduce the counts from archived GitHub evidence.">
   <link rel="canonical" href="https://dnfl1999.github.io/memediff/cases/memediff.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="MemeDiff GitHub activity across two 15-day windows">
+  <meta property="og:description" content="A recorded comparison of 6 and 49 commits across consecutive 15-day UTC periods.">
+  <meta property="og:url" content="https://dnfl1999.github.io/memediff/cases/memediff.html">
+  <meta property="og:image" content="https://dnfl1999.github.io/memediff/assets/examples/dnfl1999-memediff.png">
+  <meta property="og:image:width" content="1400">
+  <meta property="og:image:height" content="1020">
+  <meta property="og:image:alt" content="Recorded MemeDiff receipt with the 30-day activity observation.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../style.css">
 </head>
@@ -22,6 +31,11 @@
       <div><dt>Second 15 days</dt><dd>49 commits</dd></div>
       <div><dt>Total observed commits</dt><dd>55</dd></div>
     </dl>
+    <div class="case-actions">
+      <a class="button primary" href="../?repo=dnfl1999%2Fmemediff#query">Open MemeDiff repository in MemeDiff</a>
+      <a class="button" href="../assets/examples/dnfl1999-memediff.json" download>Download JSON</a>
+      <a class="button" href="../assets/examples/dnfl1999-memediff.png" download>Download PNG</a>
+    </div>
     <section aria-labelledby="case-coverage">
       <h2 id="case-coverage">Comparing equal UTC periods</h2>
       <p>The boundary is <time datetime="2026-11-11T06:38:28.639Z">Nov 11, 2026 at 06:38:28.639 UTC</time> and belongs to the second period. Dividing each count by 15 gives 0.40 and 3.27 observed commits per day. Both collections finished for the full window and yielded zero public releases. Use the commit links to see what changed.</p>
@@ -34,11 +48,6 @@
         <li><a href="https://api.github.com/repos/dnfl1999/memediff/commits?sha=main&amp;since=2026-10-27T06%3A38%3A28Z&amp;until=2026-11-26T06%3A38%3A29Z&amp;per_page=100&amp;page=1">Commit API request for the recorded dates</a></li>
       </ul>
     </section>
-    <div class="case-actions">
-      <a class="button primary" href="../?repo=dnfl1999%2Fmemediff">Open MemeDiff repository in MemeDiff</a>
-      <a class="button" href="../assets/examples/dnfl1999-memediff.json" download>Download JSON</a>
-      <a class="button" href="../assets/examples/dnfl1999-memediff.png" download>Download PNG</a>
-    </div>
     <figure class="case-preview">
       <img src="../assets/examples/dnfl1999-memediff.png" width="1400" height="1020" alt="MemeDiff development receipt with 55 observed commits in the full 30-day window.">
       <figcaption>The archived JSON includes commit timestamps for reproducing the two 15-day counts.</figcaption>

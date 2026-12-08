@@ -6,7 +6,7 @@ labels: ''
 assignees: ''
 ---
 
-<!-- Public feedback only. No wallet secrets, credentials, or private data. English and Korean are welcome. -->
+> Your GitHub username and this issue are public. Use a public example and remove contact details, credentials, wallet information, and private repository names from text or images. English and Korean are welcome.
 
 **What were you trying to do?**
 

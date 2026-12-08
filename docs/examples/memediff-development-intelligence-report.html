@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>MemeDiff Development Intelligence Report</title>
+  <meta name="description" content="An archived GitHub activity comparison for Vite, Hello-World and MemeDiff.">
+  <style>
+    :root {
+      color-scheme: light;
+      font: 100%/1.6 system-ui, "Segoe UI", sans-serif;
+      color: #12242d;
+      background: #f3f6f7;
+      --muted: #40565f;
+      --line: #d6e0e3;
+      --accent: #07574f;
+      --pale: #e5f2ef;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    a { color: var(--accent); text-underline-offset: 0.18em; }
+    a:focus-visible, [tabindex]:focus-visible { outline: 3px solid #167a6e; outline-offset: 4px; }
+    code, time { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    code { font-size: 0.92em; }
+    .skip-link { position: fixed; z-index: 2; inset: 1rem auto auto 1rem; padding: 0.55rem 0.9rem; background: #fff; transform: translateY(-200%); }
+    .skip-link:focus { transform: none; }
+    .wrap { width: min(68rem, calc(100% - 2rem)); margin-inline: auto; }
+    .masthead { color: #fff; background: #123037; border-bottom: 0.4rem solid #72c2ae; }
+    .masthead .wrap { padding-block: clamp(2.5rem, 7vw, 5rem); }
+    .brand { margin: 0; font-size: 0.95rem; letter-spacing: 0.09em; color: #a9dfd0; font-weight: 750; }
+    h1, h2, h3, p { margin-block: 0; }
+    h1 { max-width: 17ch; font-size: clamp(2.25rem, 6.4vw, 4.4rem); line-height: 1.06; letter-spacing: -0.045em; margin-top: 0.55rem; }
+    .lede { max-width: 52ch; margin-top: 1.05rem; color: #ddedec; font-size: 1.05rem; }
+    .contents { background: #fff; border-bottom: 1px solid var(--line); }
+    .contents ul { display: flex; flex-wrap: wrap; gap: 0.2rem 1.35rem; margin: 0; padding: 0.8rem 0; list-style: none; }
+    main { padding-block: 2rem 4rem; }
+    section { margin-bottom: 2.65rem; scroll-margin-top: 1rem; }
+    h2 { font-size: clamp(1.45rem, 3.5vw, 2rem); line-height: 1.2; letter-spacing: -0.026em; margin-bottom: 0.75rem; }
+    h3 { font-size: 1.15rem; line-height: 1.35; margin-bottom: 0.45rem; }
+    p + p { margin-top: 0.7rem; }
+    .intro { max-width: 74ch; }
+    .card, .panel, .source { background: #fff; border: 1px solid var(--line); border-radius: 0.8rem; padding: 1.05rem 1.15rem; min-width: 0; }
+    .card p, .small, .source p { color: var(--muted); font-size: 0.93rem; }
+    .window { margin-top: 0.9rem; border-left: 0.3rem solid var(--accent); background: var(--pale); padding: 0.75rem 1rem; }
+    .window time { display: inline-block; }
+    .table-box { overflow: auto; margin-block: 0.9rem; border: 1px solid var(--line); border-radius: 0.8rem; background: #fff; }
+    table { width: 100%; min-width: 40rem; border-collapse: collapse; text-align: left; }
+    caption { text-align: left; padding: 0.75rem 0.85rem; color: var(--muted); }
+    th, td { padding: 0.6rem 0.85rem; vertical-align: top; border-top: 1px solid var(--line); }
+    thead th { background: #edf4f4; }
+    .number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .partial { display: inline-block; color: #674215; background: #fff0d8; padding: 0 0.36rem; border-radius: 0.25rem; font-weight: 650; }
+    figure { margin: 1rem 0 0; }
+    figcaption { margin-bottom: 0.8rem; color: var(--muted); }
+    .trend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; }
+    .bar-group + .bar-group { margin-top: 0.5rem; }
+    .bar-label { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.92rem; }
+    .track { height: 0.45rem; margin-top: 0.16rem; background: #ebf1f2; border-radius: 1rem; overflow: hidden; }
+    .bar { height: 100%; border-radius: inherit; background: #397365; }
+    .recent .bar { background: #193f4a; }
+    .cutoff { margin-top: 0.7rem; }
+    .observations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; margin-block: 0.95rem; }
+    .observations .card strong { display: block; font-size: 1.75rem; line-height: 1.25; margin-bottom: 0.2rem; }
+    .panel ul { margin-block: 0.5rem 0; padding-left: 1.25rem; }
+    .panel li + li { margin-top: 0.35rem; }
+    .sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; margin-top: 0.95rem; }
+    .source a { display: inline-block; margin-right: 0.6rem; }
+    .source .hash { display: block; color: var(--muted); margin: 0.45rem 0; }
+    footer { color: var(--muted); border-top: 1px solid var(--line); padding-block: 1.25rem; font-size: 0.9rem; }
+    @media (max-width: 46rem) {
+      .trend, .observations, .sources { grid-template-columns: 1fr; }
+      main { padding-top: 1.45rem; }
+      section { margin-bottom: 2rem; }
+    }
+    @page { size: A4; margin: 13mm; }
+    @media print {
+      :root, .masthead, .card, .panel, .source, .table-box { color: #15272f; background: #fff; }
+      .masthead { border-bottom-width: 1px; }
+      .masthead .wrap, main { padding-block: 0 0.85rem; }
+      .masthead p, .brand, .small { color: #30434b; }
+      .wrap { width: 100%; }
+      h1 { font-size: 2.3rem; }
+      h2 { font-size: 1.35rem; break-after: avoid; }
+      .contents, .skip-link { display: none; }
+      .card, .source, .panel, tr { break-inside: avoid; }
+      .trend, .observations { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .sources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .table-box { overflow: visible; }
+      table { font-size: 0.86rem; min-width: 0; }
+      th, td { padding: 0.35rem 0.5rem; }
+      .track { print-color-adjust: exact; }
+      a { color: #174b44; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#report">Skip to report</a>
+  <header class="masthead">
+    <div class="wrap">
+      <p class="brand">MemeDiff</p>
+      <h1>Development Intelligence Report</h1>
+      <p class="lede">Sample report from archived public GitHub observations, November 2026</p>
+    </div>
+  </header>
+  <nav class="contents" aria-label="Report contents">
+    <ul class="wrap">
+      <li><a href="#summary">Executive summary</a></li>
+      <li><a href="#comparison">Project comparison</a></li>
+      <li><a href="#trend">Activity trend</a></li>
+      <li><a href="#change">Previous observation</a></li>
+      <li><a href="#limitations">Collection limits</a></li>
+      <li><a href="#evidence">Source evidence</a></li>
+    </ul>
+  </nav>
+  <main id="report" class="wrap" tabindex="-1">
+    <section id="summary" aria-labelledby="summary-heading">
+      <h2 id="summary-heading">Executive summary</h2>
+      <p class="intro">On the shared, nearly 30-day window, Vite recorded 127 default-branch commits and at least 14 public releases. MemeDiff recorded 55 commits and zero public releases. Hello-World returned complete zero counts within the collected scope. MemeDiff and Vite show different patterns within their own equal-length intervals, even though both have positive totals.</p>
+      <p class="intro">The archived release scan for Vite reached its 500-record cap. Its 14 observed releases include two prereleases. The other two release collections are complete for the documented window.</p>
+    </section>
+
+    <section id="comparison" aria-labelledby="comparison-heading">
+      <h2 id="comparison-heading">Projects, repositories and shared window</h2>
+      <p class="intro">Vite is a frontend tooling project. Hello-World is a public example repository. MemeDiff is the project behind this report. The GitHub repositories and their recorded default branches are listed below.</p>
+      <div class="window">
+        <strong>Shared window, inclusive</strong>
+        <p><time datetime="2026-10-27T06:38:28.639Z">2026-10-27 06:38:28.639 UTC</time> to <time datetime="2026-11-26T06:38:20.845Z">2026-11-26 06:38:20.845 UTC</time></p>
+        <p class="small">29 days, 23 hours, 59 minutes, 52.206 seconds. This uses the latest recorded start and earliest cutoff among the three files.</p>
+      </div>
+      <div class="table-box" tabindex="0" role="region" aria-label="Shared-window repository comparison">
+        <table>
+          <caption>Observed activity after filtering each archive to the shared window</caption>
+          <thead>
+            <tr>
+              <th scope="col">Repository</th>
+              <th scope="col">Branch</th>
+              <th scope="col" class="number">Commits</th>
+              <th scope="col" class="number">Commits per day</th>
+              <th scope="col" class="number">Public releases</th>
+              <th scope="col" class="number">Linked authors</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><a href="https://github.com/vitejs/vite">vitejs/vite</a></th><td><code>main</code></td><td class="number">127</td><td class="number">4.23</td><td class="number"><abbr class="partial" title="At least 14">14+</abbr></td><td class="number">33</td></tr>
+            <tr><th scope="row"><a href="https://github.com/octocat/Hello-World">octocat/Hello-World</a></th><td><code>master</code></td><td class="number">0</td><td class="number">0.00</td><td class="number">0</td><td class="number">0</td></tr>
+            <tr><th scope="row"><a href="https://github.com/dnfl1999/memediff">dnfl1999/memediff</a></th><td><code>main</code></td><td class="number">55</td><td class="number">1.83</td><td class="number">0</td><td class="number">1</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">Rates divide commits by the exact elapsed days and round to two decimals. Linked authors count distinct account names present on collected commits. Accounts can include bots.</p>
+    </section>
+
+    <section id="trend" aria-labelledby="trend-heading">
+      <h2 id="trend-heading">Development activity trend</h2>
+      <p class="intro">Each repository’s original 30-day file was split into two 15-day periods. The second period includes the midpoint. These splits compare activity within each repository. The shared window above serves cross-project comparisons.</p>
+      <figure>
+        <figcaption>Commit counts by half of each repository’s archived window. Bar scale ends at 64 commits.</figcaption>
+        <div class="trend">
+          <article class="card">
+            <h3>Vite</h3>
+            <div class="bar-group"><div class="bar-label"><span>First 15 days</span><strong>64</strong></div><div class="track" aria-hidden="true"><div class="bar" style="width: 100%"></div></div></div>
+            <div class="bar-group recent"><div class="bar-label"><span>Last 15 days</span><strong>63</strong></div><div class="track" aria-hidden="true"><div class="bar" style="width: 98.4375%"></div></div></div>
+            <p class="cutoff">Split <time datetime="2026-11-11T06:38:20.845Z">Nov 11, 06:38:20.845 UTC</time></p>
+          </article>
+          <article class="card">
+            <h3>Hello-World</h3>
+            <div class="bar-group"><div class="bar-label"><span>First 15 days</span><strong>0</strong></div><div class="track" aria-hidden="true"></div></div>
+            <div class="bar-group recent"><div class="bar-label"><span>Last 15 days</span><strong>0</strong></div><div class="track" aria-hidden="true"></div></div>
+            <p class="cutoff">Split <time datetime="2026-11-11T06:38:27.022Z">Nov 11, 06:38:27.022 UTC</time></p>
+          </article>
+          <article class="card">
+            <h3>MemeDiff</h3>
+            <div class="bar-group"><div class="bar-label"><span>First 15 days</span><strong>6</strong></div><div class="track" aria-hidden="true"><div class="bar" style="width: 9.375%"></div></div></div>
+            <div class="bar-group recent"><div class="bar-label"><span>Last 15 days</span><strong>49</strong></div><div class="track" aria-hidden="true"><div class="bar" style="width: 76.5625%"></div></div></div>
+            <p class="cutoff">Split <time datetime="2026-11-11T06:38:28.639Z">Nov 11, 06:38:28.639 UTC</time></p>
+          </article>
+        </div>
+      </figure>
+      <p class="intro" style="margin-top: 0.9rem">Vite’s recorded commit volume stayed close across its two halves. MemeDiff’s later half contains 43 more commits, rising from 0.40 to 3.27 per day.</p>
+    </section>
+
+    <section id="change" aria-labelledby="change-heading">
+      <h2 id="change-heading">Change since the previous MemeDiff observation</h2>
+      <p class="intro">The two repository-only files cover the same <code>dnfl1999/memediff</code> default branch, <code>main</code>. The earlier rolling window ended <time datetime="2026-11-11T07:31:25.463Z">2026-11-11 07:31:25.463 UTC</time> and the later one ended <time datetime="2026-11-26T06:38:28.639Z">2026-11-26 06:38:28.639 UTC</time>.</p>
+      <div class="observations">
+        <div class="card"><strong>9 → 55</strong><p>Commits in the earlier and later rolling 30-day files.</p></div>
+        <div class="card"><strong>9 shared</strong><p>The two files contained the same nine commit SHAs across the overlapping dates.</p></div>
+        <div class="card"><strong>46</strong><p>Commits in the later file have committer timestamps after the earlier cutoff.</p></div>
+      </div>
+      <p class="intro">The overlap starts <time datetime="2026-10-27T06:38:28.639Z">2026-10-27 06:38:28.639 UTC</time> and ends at the earlier cutoff, both included. Both files recorded zero public releases and one linked author in their 30-day windows. The overlap check separates matching evidence from the additional dates in the later file.</p>
+    </section>
+
+    <section id="limitations" aria-labelledby="limitations-heading">
+      <h2 id="limitations-heading">Collection limits and interpretation</h2>
+      <div class="panel">
+        <ul>
+          <li>Counts use default-branch committer timestamps and public release publication timestamps. Other branches and private activity are outside the scope.</li>
+          <li>Vite’s public release count is a lower bound because its release scan reached the 500-record cap. Commit coverage was complete within the documented bounds for all three repositories.</li>
+          <li>Individual archive requests have separate cutoffs. The three latest cutoffs differ by up to 7.794 seconds. The comparison clips the individual records to the shared period.</li>
+          <li>Counts describe recorded events. Assessing engineering effort, code quality, safety or investment value requires independent evidence.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="evidence" aria-labelledby="evidence-heading">
+      <h2 id="evidence-heading">Archived files and original GitHub evidence</h2>
+      <p class="intro">The linked JSON files contain the underlying records. SHA-256 digests identify the archived bytes used for this sample.</p>
+      <div class="sources">
+        <article class="source">
+          <h3>Vite capture</h3>
+          <p><time datetime="2026-10-27T06:38:20.845Z">Oct 27, 06:38:20.845 UTC</time> to <time datetime="2026-11-26T06:38:20.845Z">Nov 26, 06:38:20.845 UTC</time></p>
+          <code class="hash">b00bbbc13329cbee304077a32dd6230c38418c11d11cf450ed80854e742fa230</code>
+          <a href="https://raw.githubusercontent.com/dnfl1999/memediff/2264383fcf8d01b04a0015d1e4f8798e78a3f26e/assets/examples/vitejs-vite.json">Vite archive JSON</a>
+          <a href="https://github.com/vitejs/vite/commit/86bf3067e8fcaea2ad6226bb77adc72fbb2ab95a">Example Vite commit</a>
+          <a href="https://github.com/vitejs/vite/releases/tag/v8.4.0-beta.2">Vite prerelease v8.4.0-beta.2</a>
+        </article>
+        <article class="source">
+          <h3>Hello-World capture</h3>
+          <p><time datetime="2026-10-27T06:38:27.022Z">Oct 27, 06:38:27.022 UTC</time> to <time datetime="2026-11-26T06:38:27.022Z">Nov 26, 06:38:27.022 UTC</time></p>
+          <code class="hash">585284e436c541b12128c69683c505acdfc1b680cf46d43074639b6779e209c9</code>
+          <a href="https://raw.githubusercontent.com/dnfl1999/memediff/2264383fcf8d01b04a0015d1e4f8798e78a3f26e/assets/examples/octocat-hello-world.json">Hello-World archive JSON</a>
+          <a href="https://api.github.com/repos/octocat/hello-world">Hello-World GitHub repository metadata</a>
+        </article>
+        <article class="source">
+          <h3>MemeDiff later capture</h3>
+          <p><time datetime="2026-10-27T06:38:28.639Z">Oct 27, 06:38:28.639 UTC</time> to <time datetime="2026-11-26T06:38:28.639Z">Nov 26, 06:38:28.639 UTC</time></p>
+          <code class="hash">f5ef2c3feace173cc7a5111449f931d946fb167721c2813b912084eb96b50fc2</code>
+          <a href="https://raw.githubusercontent.com/dnfl1999/memediff/2264383fcf8d01b04a0015d1e4f8798e78a3f26e/assets/examples/dnfl1999-memediff.json">MemeDiff Nov 26 archive JSON</a>
+          <a href="https://github.com/dnfl1999/memediff/commit/7d196bf6f514ab4f583e16d64af8ee0c848799da">Example MemeDiff commit</a>
+        </article>
+        <article class="source">
+          <h3>MemeDiff earlier capture</h3>
+          <p><time datetime="2026-10-12T07:31:25.463Z">Oct 12, 07:31:25.463 UTC</time> to <time datetime="2026-11-11T07:31:25.463Z">Nov 11, 07:31:25.463 UTC</time></p>
+          <code class="hash">4cae163eb414940f878ac4fb25555fdf4eeecfa3826642607d3a84ca8f1c4759</code>
+          <a href="https://raw.githubusercontent.com/dnfl1999/memediff/1378e46534abb71b5cd3be704602d2d62f19feac/docs/examples/memediff-source-2026-11-11.json">MemeDiff Nov 11 archive JSON</a>
+          <a href="https://github.com/dnfl1999/memediff/commit/0fd38d6c88fc3c71c29c1c2aaa410f7d625a090e">Example of a commit in both files</a>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="follow-up-heading">
+      <h2 id="follow-up-heading">Explore the evidence</h2>
+      <p class="intro">Open <a href="https://dnfl1999.github.io/memediff/#query">MemeDiff’s free analysis</a> to explore current public repository activity, compare observations and download the underlying evidence.</p>
+      <p class="intro">For a follow-up on these archives, review the commit and release evidence to explain what changed during the higher-activity intervals and identify any gap that warrants fresh collection.</p>
+    </section>
+  </main>
+  <footer><div class="wrap">MemeDiff · Report sample assembled from archived public observations</div></footer>
+</body>
+</html>

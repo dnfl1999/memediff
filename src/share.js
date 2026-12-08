@@ -1,10 +1,16 @@
-import {parseRepo, parseToken} from './core.js';
+import {parseProjectPair, parseRepo, parseToken} from './core.js';
 
 export const ANALYSIS_HOME = 'https://dnfl1999.github.io/memediff/';
+
+function sharedParameters(search) {
+  if (search !== '' && (typeof search !== 'string' || !search.startsWith('?') || search.length > 8192)) {
+    throw new Error('Invalid shared link query.');
+  }
+  return new URLSearchParams(search);
+}
+
 export function sharedToken(search) {
-  if (search === '') return null;
-  if (typeof search !== 'string' || !search.startsWith('?') || search.length > 8192) throw new Error('Invalid shared link query.');
-  const values = new URLSearchParams(search).getAll('ca');
+  const values = sharedParameters(search).getAll('ca');
   if (!values.length) return null;
   if (values.length !== 1) throw new Error('Use exactly one ca parameter.');
   const mint = parseToken(values[0]);
@@ -21,9 +27,7 @@ export function analysisLink(value) {
   return url.href;
 }
 export function sharedRepository(search) {
-  if (search === '') return null;
-  if (typeof search !== 'string' || !search.startsWith('?') || search.length > 8192) throw new Error('Invalid shared link query.');
-  const params = new URLSearchParams(search);
+  const params = sharedParameters(search);
   if (params.has('ca')) return null;
   const values = params.getAll('repo');
   if (!values.length) return null;
@@ -37,6 +41,31 @@ export function repositoryLink(value) {
   if (typeof value !== 'string') throw new Error('Enter a public GitHub repository before sharing.');
   const url = new URL(ANALYSIS_HOME);
   url.searchParams.set('repo', parseRepo(value));
+  return url.href;
+}
+
+export function sharedProjectComparison(search) {
+  const params = sharedParameters(search);
+  if (params.has('ca') || params.has('repo') || !params.has('compare')) return null;
+  const inputs = params.getAll('compare');
+  const periods = params.getAll('days');
+  if (inputs.length !== 2 || periods.length !== 1 || !['7', '30'].includes(periods[0])) {
+    throw new Error('A comparison link needs two repositories and a 7- or 30-day period.');
+  }
+  const repositories = parseProjectPair(...inputs);
+  if (inputs.some((input, index) => input.toLowerCase() !== repositories[index])) {
+    throw new Error('Shared repositories must use owner/repo.');
+  }
+  return {repositories, days: Number(periods[0])};
+}
+
+export function projectComparisonLink(first, second, days) {
+  const repositories = parseProjectPair(first, second);
+  if (![7, 30].includes(days)) throw new Error('Choose a 7- or 30-day period.');
+  const url = new URL(ANALYSIS_HOME);
+  for (const repo of repositories) url.searchParams.append('compare', repo);
+  url.searchParams.set('days', String(days));
+  url.hash = 'compare-projects';
   return url.href;
 }
 

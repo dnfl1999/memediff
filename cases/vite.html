@@ -5,8 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Vite GitHub activity in 30 days · MemeDiff</title>
-  <meta name="description" content="Inspect a dated GitHub observation of Vite with 127 commits, 14 observed public releases, and the evidence behind the incomplete release count.">
+  <meta name="description" content="Inspect 127 commits and at least 14 public releases in a recorded 30-day Vite GitHub window. See the release-scan limit and original evidence.">
   <link rel="canonical" href="https://dnfl1999.github.io/memediff/cases/vite.html">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Vite GitHub activity in 30 days · MemeDiff">
+  <meta property="og:description" content="A recorded observation of 127 commits and at least 14 public releases, with the source and collection limits.">
+  <meta property="og:url" content="https://dnfl1999.github.io/memediff/cases/vite.html">
+  <meta property="og:image" content="https://dnfl1999.github.io/memediff/assets/examples/vitejs-vite.png">
+  <meta property="og:image:width" content="1400">
+  <meta property="og:image:height" content="1020">
+  <meta property="og:image:alt" content="Recorded Vite receipt showing commits and incomplete release coverage.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../style.css">
 </head>
@@ -22,6 +31,11 @@
       <div><dt>Observed public releases</dt><dd>14+</dd></div>
       <div><dt>Linked commit authors</dt><dd>33</dd></div>
     </dl>
+    <div class="case-actions">
+      <a class="button primary" href="../?repo=vitejs%2Fvite#query">Open Vite in MemeDiff</a>
+      <a class="button" href="../assets/examples/vitejs-vite.json" download>Download JSON</a>
+      <a class="button" href="../assets/examples/vitejs-vite.png" download>Download PNG</a>
+    </div>
     <section aria-labelledby="case-coverage">
       <h2 id="case-coverage">Reading a partial release count</h2>
       <p>Commit collection finished for the window, giving 4.23 observed commits per day. The release scan reached its 500-record limit. Fourteen collected releases had publication dates inside the window, so the release count is a lower bound. The recorded releases include prereleases such as <code>v8.4.0-beta.2</code>.</p>
@@ -34,11 +48,6 @@
         <li><a href="https://github.com/vitejs/vite/releases/tag/v8.4.0-beta.2">Observed prerelease v8.4.0-beta.2</a></li>
       </ul>
     </section>
-    <div class="case-actions">
-      <a class="button primary" href="../?repo=vitejs%2Fvite">Open Vite in MemeDiff</a>
-      <a class="button" href="../assets/examples/vitejs-vite.json" download>Download JSON</a>
-      <a class="button" href="../assets/examples/vitejs-vite.png" download>Download PNG</a>
-    </div>
     <figure class="case-preview">
       <img src="../assets/examples/vitejs-vite.png" width="1400" height="1020" alt="Vite development receipt with the 30-day commit count and partial release coverage.">
       <figcaption>The archived report includes the original GitHub API request URLs in its JSON export.</figcaption>

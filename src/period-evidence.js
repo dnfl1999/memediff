@@ -20,7 +20,7 @@ export function releaseSource(repo, value) {
   const safe = safeLink(value);
   if (!safe || safe.length > 2048) return null;
   const url = new URL(safe);
-  const prefix = `/${repo}/releases/`;
+  const prefix = `/${repo}/releases/`.toLowerCase();
   return url.hostname === 'github.com' && url.pathname.toLowerCase().startsWith(prefix) &&
     url.pathname.length > prefix.length && !url.search && !url.hash ? safe : null;
 }

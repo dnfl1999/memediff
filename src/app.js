@@ -1,8 +1,8 @@
 import { readImportFile, importedComparison, validateImport } from './import.js';
-import { formatDate, formatNumber } from './format.js';
+import { formatDate, formatNumber, formatObservedCount } from './format.js';
 import { drawReceipt } from './receipt.js';
 import { timelineRows, utcRange, windowSummary } from './timeline.js';
-import { parseRepo, parseToken, compareSnapshots, inWindow, DAY } from './core.js';
+import { parseRepo, parseToken, compareSnapshots, inWindow } from './core.js';
 import { fetchReport } from './github.js';
 import { commitSource } from './sha-explorer.js';
 import { renderSHAExplorer } from './sha-explorer-ui.js';
@@ -10,8 +10,8 @@ import { bindPeriodComparison } from './period-comparison-ui.js';
 import { el, link } from './report-dom.js';
 import { downloadBlob, pngCanvas } from './download.js';
 import { recordAnalysis } from './analytics.js';
-import { dailyRateLabel, hasActivityObservation, rateDifference, rollingActivity } from './activity-rate.js';
-import { observedDuration } from './period-evidence.js';
+import { dailyActivityBuckets, dailyRateLabel, hasActivityObservation, rateDifference, rollingActivity } from './activity-rate.js';
+import { observedDuration, releaseSource } from './period-evidence.js';
 import { bindWatchlist } from './watchlist-ui.js';
 import { bindProjectComparison } from './project-comparison-ui.js';
 const $ = id => document.getElementById(id);
@@ -24,6 +24,7 @@ const recordWatchlist = bindWatchlist($('watchlist'), {
   currentReport: () => report,
   quickAdd: $('watch-current'),
   openLink: $('open-watchlist'),
+  compare: openProjectComparison,
   analyze(repo) {
     if (externalLock || controller) return null;
     const input = $('repo');
@@ -109,6 +110,33 @@ function renderComparison() {
     box.append(el('h4', 'No longer observed in the overlapping window'), list, el('p', 'Showing up to 5 SHA values. This is not proof of deletion. Export JSON for the full comparison.', 'small'));
   }
 }
+function renderActivityCalendar(buckets, activity) {
+  $('activity-calendar').hidden = !activity;
+  if (!activity) return;
+  $('activity-calendar-window').textContent = `${formatDate(activity.start)} → ${formatDate(activity.end)}`;
+  const rows = buckets.slice().reverse().map(({ date, commits, releases }) => {
+    const row = el('tr');
+    const day = el('th', date);
+    day.scope = 'row';
+    row.append(day);
+    const activityTypes = [
+      ['commits', commits.length, commitSource(report.repo, commits[0]?.sha), 'View commit'],
+      ['releases', releases.length, releaseSource(report.repo, releases[0]?.url), 'View release']
+    ];
+    for (const [kind, count, source, label] of activityTypes) {
+      const cell = el('td');
+      cell.append(el('span', formatObservedCount(count, report.coverage[kind])));
+      if (source) {
+        const original = link(label, source);
+        original.setAttribute('aria-label', `${label} for ${date}`);
+        cell.append(original);
+      }
+      row.append(cell);
+    }
+    return row;
+  });
+  $('activity-calendar-days').replaceChildren(...rows);
+}
 function render() {
   $('report').hidden = false; $('empty').hidden = true;
   $('report-title').replaceChildren(link(report.repo, `https://github.com/${report.repo}`));
@@ -125,15 +153,25 @@ function render() {
   const activity = rollingActivity(report, days);
   const duration = activity ? observedDuration(activity.durationMs) : 'Unknown';
   $('activity-rate').textContent = `Daily commit rate ${dailyRateLabel(activity?.rate ?? null)} · Observed duration ${duration}`;
-  $('metrics').replaceChildren(...[['Commits', m.commits, report.coverage.commits, 'Default branch · committer date'], ['Releases', m.releases, report.coverage.releases, 'Public · published_at date'], ['Contributors', m.contributors, report.coverage.commits, `Linked accounts · ${formatNumber(m.unattributed)} unlinked-author commits`]].map(([name, count, complete, note]) => { const n = el('article', null, 'metric'); n.append(el('h3', name), el('strong', `${formatNumber(count)}${complete ? '' : '+'}`), el('p', `${complete ? '' : 'Incomplete observation · '}${note}`)); return n; }));
+  const metrics = [
+    ['Commits', m.commits, report.coverage.commits, 'Default branch · committer date'],
+    ['Releases', m.releases, report.coverage.releases, 'Public · published_at date'],
+    ['Contributors', m.contributors, report.coverage.commits, `Linked accounts · ${formatNumber(m.unattributed)} unlinked-author commits`]
+  ].map(([name, count, complete, note]) => {
+    const item = el('article', null, 'metric');
+    const countText = formatObservedCount(count, complete);
+    item.append(el('h3', name), el('strong', countText, countText === 'Unknown' ? 'metric-value-unknown' : null),
+      el('p', `${complete ? '' : 'Incomplete observation · '}${note}`));
+    return item;
+  });
+  $('metrics').replaceChildren(...metrics);
   const now = Date.parse(report.fetchedAt);
   const commits = report.commits.filter(c => inWindow(c.date, now, days)).sort((a,b) => Date.parse(b.date)-Date.parse(a.date));
   const releases = report.releases.filter(c => inWindow(c.date, now, days));
-  // A rolling window can span days+1 UTC calendar dates; include both edges.
-  const firstDay = new Date(now - days * DAY).toISOString().slice(0,10);
-  const buckets = Array.from({length: days + 1}, (_, i) => { const date = new Date(Date.parse(firstDay) + i * DAY).toISOString().slice(0,10); return { date, count: commits.filter(c => c.date.slice(0,10) === date).length }; });
-  const max = Math.max(1,...buckets.map(x => x.count));
-  const bars = buckets.map(({ date, count }) => {
+  const buckets = dailyActivityBuckets(activity, report.commits, report.releases);
+  const max = Math.max(1, ...buckets.map(day => day.commits.length));
+  const bars = buckets.map(({ date, commits }) => {
+    const count = commits.length;
     const complete = report.coverage.commits;
     const unknown = !complete && count === 0;
     const bar = el('div', null, unknown ? 'bar bar-unknown' : 'bar');
@@ -146,7 +184,9 @@ function render() {
   $('chart').setAttribute('aria-label', bars.map(bar => bar.title).join(', '));
   const coverageNote = $('chart-coverage');
   if (coverageNote) coverageNote.hidden = report.coverage.commits;
-  $('chart-start').textContent = firstDay; $('chart-end').textContent = new Date(now).toISOString().slice(0,10);
+  $('chart-start').textContent = buckets[0]?.date ?? '';
+  $('chart-end').textContent = buckets.at(-1)?.date ?? '';
+  renderActivityCalendar(buckets, activity);
   $('commits').replaceChildren(...commits.slice(0,20).map(c => { const li = el('li'); li.append(link(c.message || c.sha.slice(0,7), c.url), el('small', `${c.sha.slice(0,7)} · ${c.author || 'No linked GitHub account'} · ${formatDate(c.date)}`)); return li; }));
   if (!commits.length) $('commits').append(el('li', report.coverage.commits ? 'No commits observed in the selected window.' : 'Commits could not be confirmed due to collection errors or limits.'));
   $('releases').replaceChildren(...releases.slice(0,20).map(r => { const li = el('li'); li.append(link(r.name, r.url), el('small', `${r.date.slice(0,10)}${r.prerelease ? ' · Prerelease' : ''}`)); return li; }));
@@ -188,13 +228,19 @@ function openCollectedReport(snapshot, selectedDays) {
   $('report-title').focus();
   return true;
 }
-$('compare-current')?.addEventListener('click', () => {
-  if (!report || externalLock || controller) return;
+function openProjectComparison(repo) {
+  if (externalLock || controller) return false;
   const first = $('project-a');
   $('compare-projects').open = true;
-  first.value = report.repo;
-  first.dispatchEvent(new Event('input', { bubbles: true }));
+  if (first.value !== repo) {
+    first.value = repo;
+    first.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   $('project-b').focus();
+  return true;
+}
+$('compare-current')?.addEventListener('click', () => {
+  if (report) openProjectComparison(report.repo);
 });
 $('share-current')?.addEventListener('click', () => {
   if (!report || externalLock || controller) return;

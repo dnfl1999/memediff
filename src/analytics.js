@@ -4,7 +4,10 @@ const endpoint = 'https://gateway.umami.is/api/send';
 const website = 'dc06622a-5681-441b-a960-9d6050a36dbc';
 const disabledKey = 'umami.disabled';
 const sampleAnchors = ['#samples', '#sample-vite', '#sample-hello-world', '#sample-memediff'];
-const sampleLinks = new Set([...sampleAnchors, './cases/vite.html', './cases/hello-world.html', './cases/memediff.html']);
+const sampleLinks = new Set([
+  ...sampleAnchors,
+  './cases/vite.html', './cases/hello-world.html', './cases/memediff.html', './reports/index.html'
+]);
 const referralSites = new Set([
   'alternativeto.net', 'bing.com', 'dev.to', 'github.com', 'google.co.kr', 'google.com',
   'indiehackers.com', 'news.ycombinator.com', 'producthunt.com', 'reddit.com', 'old.reddit.com',

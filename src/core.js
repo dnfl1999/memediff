@@ -17,6 +17,11 @@ export function parseRepo(value) {
   if (parts.length !== 2 || !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(parts[0]) || !/^[a-zA-Z0-9_.-]{1,100}$/.test(parts[1]) || /^\.{1,2}$/.test(parts[1])) throw new Error('Enter a GitHub repository URL or owner/repo. Subpaths are not supported.');
   return parts.join('/').toLowerCase();
 }
+export function parseProjectPair(first, second) {
+  const a = parseRepo(first), b = parseRepo(second);
+  if (a === b) throw new Error('Enter two different GitHub repositories.');
+  return [a, b];
+}
 export function parseToken(value) {
   const s = String(value).trim();
   if (!s) return '';

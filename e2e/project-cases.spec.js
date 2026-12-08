@@ -54,6 +54,8 @@ test.describe('static observation evidence', () => {
       await expect(page).toHaveURL(new RegExp(`/cases/${sample.name}\\.html$`));
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('head link[rel=canonical]')).toHaveAttribute('href', `https://dnfl1999.github.io/memediff/cases/${sample.name}.html`);
+      await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', `https://dnfl1999.github.io/memediff/cases/${sample.name}.html`);
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', `https://dnfl1999.github.io/memediff/assets/examples/${sample.asset}.png`);
       await expect(page.locator('script')).toHaveCount(0);
       await expect(page.locator('.case-facts dd')).toHaveText(sample.counts);
       await expect(page.getByText(sample.detail)).toBeVisible();
@@ -63,7 +65,7 @@ test.describe('static observation evidence', () => {
           .toHaveAttribute('href', `../assets/examples/${sample.asset}.${type.toLowerCase()}`);
       }
       await expect(page.getByRole('link', { name: /Open .* in MemeDiff/ }))
-        .toHaveAttribute('href', `../?repo=${encodeURIComponent(sample.repository)}`);
+        .toHaveAttribute('href', `../?repo=${encodeURIComponent(sample.repository)}#query`);
       const image = page.getByRole('img');
       await expect(image).toBeVisible();
       await expect(image, 'Case PNG loading has finished').toHaveJSProperty('complete', true);
@@ -79,6 +81,7 @@ test('a case analysis link prefills the repository and waits for explicit analys
   const api = await mockGitHub(page);
   await page.goto('./cases/vite.html');
   await page.getByRole('link', { name: 'Open Vite in MemeDiff' }).click();
+  await expect(page).toHaveURL(url => url.hash === '#query');
   await expect(page.locator('#repo')).toHaveValue('vitejs/vite');
   await expect(page.locator('#analyze')).toBeEnabled();
   await expect(page.locator('#report')).toBeHidden();

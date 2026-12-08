@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DAY } from '../src/core.js';
-import { dailyCommitRate, dailyRateLabel, rateDifference, rollingActivity } from '../src/activity-rate.js';
+import { dailyActivityBuckets, dailyCommitRate, dailyRateLabel, rateDifference, rollingActivity } from '../src/activity-rate.js';
 
 test('equal, unequal and fractional UTC periods use actual elapsed time', () => {
   const first = dailyCommitRate(12, 6 * DAY, true);
@@ -29,4 +29,17 @@ test('rolling rates use selected bounds and support prior records without a sinc
   assert.equal(rollingActivity(short, 7).durationMs, DAY / 2);
   assert.equal(rollingActivity(short, 7).rate, 14);
   assert.equal(rollingActivity({ ...report, since: 'invalid' }, 30), null);
+});
+
+test('UTC activity dates include both observed edges and keep empty dates visible', () => {
+  const first = { date: '2024-02-28T23:59:59.999Z' };
+  const last = { date: '2024-03-01T00:00:00.000Z' };
+  const window = { start: Date.parse(first.date), end: Date.parse(last.date) };
+  const commits = [{ date: '2024-02-28T23:59:59.998Z' }, first];
+  const releases = [last, { date: '2024-03-01T00:00:00.001Z' }, { date: '2024-02-30T00:00:00Z' }];
+  assert.deepEqual(dailyActivityBuckets(window, commits, releases), [
+    { date: '2024-02-28', commits: [first], releases: [] },
+    { date: '2024-02-29', commits: [], releases: [] },
+    { date: '2024-03-01', commits: [], releases: [last] }
+  ]);
 });

@@ -8,7 +8,16 @@ const METADATA_TTL = 60_000;
 const METADATA_LIMIT = 16;
 const repositoryCaches = new WeakMap();
 const apiTime = time => new Date(time).toISOString().replace('.000Z', 'Z');
+const methodology = 'Rolling 7/30-day windows ending at the observation time, using default-branch committer timestamps. Contributors are linked GitHub author accounts, including bots and excluding unlinked authors. Public releases use published_at and include prereleases. Code quality, originality, actual work time and token association are not verified.';
 export const isCommitProcessingTimeout = message => message === 'The request is taking too long to process.';
+
+function pageScope(kind, { pageCount, next }) {
+  const pages = `${pageCount} ${kind} ${pageCount === 1 ? 'page' : 'pages'}`;
+  if (next === null) return `Collected ${pages}. Next-page link unknown.`;
+  const lastPage = next ? 'included a next-page link' : 'had no observed next-page link';
+  return `Collected ${pages}. The last collected ${kind} page ${lastPage}.`;
+}
+
 export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch, now = Date.now(), signal,
   reuseRepositoryMetadata = false, onRateLimit } = {}) {
   const requested = parseRepo(repoInput), token = parseToken(tokenInput);
@@ -36,7 +45,7 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
       if (r.status === 404) throw new Error('Public repository not found (404). Check the address and whether the repository is public.');
       if (r.status === 409 && isCommitList) {
         const body = await r.json().catch(() => null);
-        if (/^Git Repository is empty\.?$/i.test(body?.message ?? '')) return { data: [], next: false };
+        if (/^Git Repository is empty\.?$/i.test(body?.message ?? '')) return { emptyRepository: true };
       }
       if (limitError) throw limitError;
       if (r.status === 422) {
@@ -86,27 +95,32 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
   const until = new Date(now).toISOString(), since = new Date(now - 30 * DAY).toISOString();
   async function pages(path, limit, allowEmptyRepository = false, query = {}) {
     const data = [];
+    let pageCount = 0, next = null;
+    const result = complete => ({ data, complete, pageCount, next });
     for (let page = 1; page <= limit; page++) {
       try {
         const params = new URLSearchParams({ ...query, per_page: '100', page: String(page) });
         const r = await request(`${path}?${params}`, allowEmptyRepository);
+        if (r.emptyRepository) return result(true);
         if (!Array.isArray(r.data)) throw new Error('Unexpected GitHub list response.');
+        pageCount++;
+        next = r.next;
         data.push(...r.data.slice(0, 100));
-        if (r.data.length > 100) return { data, complete: false };
-        if (!r.next) return { data, complete: true };
+        if (r.data.length > 100) return result(false);
+        if (!next) return result(true);
       } catch (e) {
         if (signal?.aborted) throw e;
         warnings.push(e.message);
-        return { data, complete: false };
+        return result(false);
       }
     }
-    return { data, complete: false };
+    return result(false);
   }
   // GitHub documents whole-second UTC parameters. Widen the server interval to whole seconds,
   // then enforce the exact inclusive milliseconds used in local snapshots and exports.
   const commitsQuery = { sha: branch, since: apiTime(Math.floor((now - 30 * DAY) / 1000) * 1000), until: apiTime(Math.ceil(now / 1000) * 1000) };
-  const cs = emptyWithoutBranch ? { data: [], complete: true } : await pages(`/repos/${repo}/commits`, 10, true, commitsQuery);
-  const rs = limitError ? { data: [], complete: false } : await pages(`/repos/${repo}/releases`, 5);
+  const cs = emptyWithoutBranch ? { data: [], complete: true, pageCount: 0, next: null } : await pages(`/repos/${repo}/commits`, 10, true, commitsQuery);
+  const rs = limitError ? { data: [], complete: false, pageCount: 0, next: null } : await pages(`/repos/${repo}/releases`, 5);
   if (limitError && !evidence.some(url => url.includes('/releases?'))) {
     if (!warnings.includes(limitError.message)) warnings.push(limitError.message);
     warnings.push('GitHub release lookup was deferred.');
@@ -137,7 +151,7 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
   const releases = [...releasesById.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
   if (!cs.complete) warnings.push('Commit collection is incomplete. API errors, invalid responses, or the 1,000-commit cap can limit coverage.');
   if (!rs.complete) warnings.push('Release collection is incomplete. API errors, invalid responses, or the 500-release cap can limit coverage.');
-  const snapshot = { schema: 1, source: 'github-live', repo, token, branch, fetchedAt: until, since, description: String(info.description || '').slice(0,400), fork: Boolean(info.fork), parent: info.parent?.full_name || null, archived: Boolean(info.archived), commits, releases, metrics: summarize(commits, releases, now), coverage: { commits: cs.complete, releases: rs.complete, maxCommits: 1000, maxReleases: 500 }, remaining, evidence, warnings, methodology: 'Rolling 7/30-day windows ending at the observation time, using default-branch committer timestamps. Contributors are linked GitHub author accounts, including bots and excluding unlinked authors. Public releases use published_at and include prereleases. Code quality, originality, actual work time and token association are not verified.' };
+  const snapshot = { schema: 1, source: 'github-live', repo, token, branch, fetchedAt: until, since, description: String(info.description || '').slice(0,400), fork: Boolean(info.fork), parent: info.parent?.full_name || null, archived: Boolean(info.archived), commits, releases, metrics: summarize(commits, releases, now), coverage: { commits: cs.complete, releases: rs.complete, maxCommits: 1000, maxReleases: 500 }, remaining, evidence, warnings, methodology: `${methodology} ${pageScope('commit', cs)} ${pageScope('release', rs)}` };
   // Repository identity follows renames, while existing schema 1 exports keep their original fields.
   if (Number.isSafeInteger(info.id) && info.id > 0) Object.defineProperty(snapshot, 'repositoryId', { value: info.id });
   return snapshot;

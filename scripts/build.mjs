@@ -7,4 +7,7 @@ await cp('src', 'dist/src', { recursive: true });
 await cp('data', 'dist/data', { recursive: true });
 await cp('assets', 'dist/assets', { recursive: true });
 await cp('cases', 'dist/cases', { recursive: true });
+await mkdir('dist/reports', { recursive: true });
+await copyFile('reports/index.html', 'dist/reports/index.html');
+await copyFile('docs/examples/memediff-development-intelligence-report.html', 'dist/reports/sample.html');
 console.log('Built static site: dist/');

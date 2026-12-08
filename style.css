@@ -368,6 +368,7 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .sample-card .actions a { min-height: 38px; padding: 7px 10px; }
 .sample-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; }
 .sample-source { padding-block: 5px; font-size: 13px; }
+.sample-reports > .sample-followup { margin: 14px 0 0; font-size: 13px; }
 .how-to ol { margin-bottom: 0; padding-left: 22px; }
 .how-to li { padding-left: 2px; padding-right: 12px; }
 .how-to li::marker { color: var(--lime); font-weight: 700; }
@@ -376,6 +377,8 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .saved-tools summary { color: var(--cyan); }
 .saved-tools .actions { margin-top: 14px; }
 #feedback a { display: inline-block; padding: 7px 0; }
+#feedback .footer-links { max-width: 380px; }
+#feedback-privacy { flex-basis: 100%; margin: 0; }
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; gap: 0; }
   .hero-art { display: none; }
@@ -422,6 +425,34 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .chart .bar-unknown {
   min-height: 8px;
   background: repeating-linear-gradient(135deg, var(--line) 0 2px, var(--muted) 2px 3px);
+}
+.activity-calendar summary {
+  color: var(--cyan);
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  padding-block: 10px;
+}
+.activity-calendar table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.activity-calendar th:first-child { width: 39%; }
+.activity-calendar th, .activity-calendar td {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 4px;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.activity-calendar tbody th { font-weight: 400; }
+.activity-calendar td a {
+  display: block;
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.metric strong.metric-value-unknown {
+  font-size: clamp(15px, 4.2vw, 32px);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
 }
 .report-repository-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
 .watchlist-week-evidence { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 6px 0; }
