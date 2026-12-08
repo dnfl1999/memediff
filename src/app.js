@@ -269,8 +269,8 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
       : 'GitHub repository found. Commit and release collections could not be confirmed.', !observed);
     presentReport(snapshot);
     if (trackDirect) {
-      if (observed) await recordWatchlist(repo, snapshot);
       recordAnalysis(observed ? 'analysis_success' : 'analysis_failure', 'github');
+      if (observed) await recordWatchlist(repo, snapshot);
     }
     return observed;
   }

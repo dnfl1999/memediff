@@ -3,12 +3,9 @@ const $=id=>document.getElementById(id);
 const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n;};
 let busy=false;
 function message(text,error=false){$('discovery-status').textContent=text;$('discovery-status').classList.toggle('error',error);}
-$('find-project')?.addEventListener('click', event => {
-  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  $('advanced').open = true;
-  $('repo-search').closest('details').open = true;
-  $('search-name').focus();
+const repositorySearch = $('repository-search');
+repositorySearch.addEventListener('toggle', () => {
+  if (repositorySearch.open) $('search-name').focus();
 });
 function select(repo,token){
   if($('analyze').disabled){message('Wait for the current analysis or cancel it before selecting another repository.',true);return;}
@@ -31,7 +28,7 @@ $('repo-search').addEventListener('submit',event=>{
   event.preventDefault(); run(async signal=>{
     message('Searching public GitHub repository names…');
     const result=await searchRepositories($('search-name').value,{signal});
-    message(`${result.items.length ? 'Choose a repository below. Names are not proof of token association.' : 'No public repository matches found. Try another name or enter a URL directly.'}${result.incomplete ? ' GitHub returned incomplete search results.' : ''}`);
+    message(`${result.items.length ? 'Choose a repository below, checking its owner and name.' : 'No public repository matches found. Try another name or enter a URL directly.'}${result.incomplete ? ' GitHub returned incomplete search results.' : ''}`);
     for(const item of result.items){
       const li=node('li',''), button=node('button',`Select ${item.repo}`);button.type='button';
       button.addEventListener('click',()=>select(item.repo,''));

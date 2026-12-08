@@ -45,7 +45,6 @@ test('home analytics sends only fixed fields and counts known evidence links as 
   client.click('./cases/memediff.html?repo=private');
   client.click('#samples', false);
   client.recordAnalysis('analysis_start', 'github');
-  client.recordAnalysis('analysis_success', 'private-value');
   client.recordReportDownload('png');
   await Promise.resolve();
   assert.deepEqual(client.captured.map(row => row.body.payload.name ?? 'pageview'),
@@ -53,6 +52,31 @@ test('home analytics sends only fixed fields and counts known evidence links as 
   assert.ok(client.captured.every(row => row.body.payload.url === '/memediff/' &&
     row.body.payload.referrer === 'https://producthunt.com' && row.credentials === 'omit' && row.referrerPolicy === 'no-referrer'));
   assert.doesNotMatch(JSON.stringify(client.captured), /private/);
+});
+
+test('direct analysis outcomes and report requests use the existing production event contract', async t => {
+  const client = await analytics(t);
+  client.recordAnalysis('analysis_start', 'github');
+  client.recordAnalysis('analysis_success', 'github');
+  client.recordAnalysis('analysis_start', 'solana');
+  client.recordAnalysis('analysis_failure', 'solana');
+  client.recordReportDownload('png');
+  client.recordReportDownload('json');
+  client.recordAnalysis('analysis_success', 'private-value');
+  client.recordAnalysis('qa_delivery_check', 'github');
+  client.recordReportDownload('private-format');
+  await Promise.resolve();
+  const events = client.captured.slice(1);
+  assert.deepEqual(events.map(({ body: { payload } }) => [payload.name, payload.data]), [
+    ['analysis_start', { flow: 'github' }],
+    ['analysis_success', { flow: 'github' }],
+    ['analysis_start', { flow: 'solana' }],
+    ['analysis_failure', { flow: 'solana' }],
+    ['report_download_requested', { format: 'png' }],
+    ['report_download_requested', { format: 'json' }]
+  ]);
+  assert.ok(events.every(({ endpoint, method, body }) => endpoint === 'https://gateway.umami.is/api/send' &&
+    method === 'POST' && body.type === 'event' && body.payload.tag === 'production' && body.payload.url === '/memediff/'));
 });
 
 for (const [name, options] of [
@@ -68,6 +92,9 @@ for (const [name, options] of [
     const client = await analytics(t, options);
     client.click('./cases/vite.html');
     client.recordAnalysis('analysis_start', 'github');
+    client.recordAnalysis('analysis_success', 'github');
+    client.recordAnalysis('analysis_failure', 'github');
+    client.recordReportDownload('png');
     client.recordReportDownload('json');
     await Promise.resolve();
     assert.deepEqual(client.captured, []);

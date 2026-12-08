@@ -8,6 +8,7 @@ test('first screen offers direct analysis and recorded samples open without requ
   const repoInput = hero.getByRole('textbox', { name: 'Public GitHub repository' });
   await expect(repoInput).toBeInViewport({ ratio: 1 });
   await expect(hero.getByRole('button', { name: 'Analyze GitHub', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(hero.locator('#repository-search > summary')).toBeInViewport({ ratio: 1 });
   await expect(hero.getByRole('link', { name: 'Try Sample Report' })).toBeInViewport({ ratio: 1 });
   await expect(page.locator('#advanced')).not.toHaveAttribute('open');
   await expect(page.locator('#saved-tools')).not.toHaveAttribute('open');

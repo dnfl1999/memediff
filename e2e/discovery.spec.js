@@ -1,13 +1,15 @@
 import {test,expect,mockGitHub,downloadReport} from './helpers.js';
 const ca='DPcyk5GUWkjtZV6PXzrxsAyAUKGZ4pkUsHb9cFnBfork';
-async function open(page){await page.goto('./');await page.locator('#advanced > summary').click();await page.locator('#advanced details > summary').click();}
+async function open(page){await page.goto('./');await page.locator('#repository-search > summary').click();}
 test('name search supports keyboard selection, safe text and existing analysis',async({page},info)=>{
  if(info.project.name==='mobile')await page.setViewportSize({width:360,height:800});
  const api=await mockGitHub(page);let searches=0;
  await page.route('https://api.github.com/search/repositories?**',route=>{searches++;return route.fulfill({json:{items:[{full_name:'fixture/project',private:false,description:'<img src=x onerror=alert(1)>'}],incomplete_results:true}});});
  await page.goto('./');
- await page.getByRole('link',{name:'Search by name'}).press('Enter');
+ await page.locator('#repository-search > summary').press('Enter');
  await expect(page.locator('#search-name')).toBeFocused();
+ await expect(page.locator('#advanced')).not.toHaveAttribute('open');
+ await expect(page.locator('#token')).toBeHidden();
  expect(searches).toBe(0);
  expect(api.requests).toEqual([]);
  await page.locator('#repo').fill('previous/example');

@@ -2,7 +2,7 @@
 
 ## Reproduced original limitation
 
-The original workflow required a public repository URL or `owner/repo`. The Solana Token Analyzer adds a separate exact-CA workflow using a dated index of recent official listings and retained observations. Since v2.6, direct GitHub analysis is on the first screen and **Advanced GitHub tools** contains name search and the optional address field. Development reports use schema 1.
+The original workflow required a public repository URL or `owner/repo`. The Solana Token Analyzer adds a separate exact-CA workflow using a dated index of recent official listings and retained observations. The first screen offers direct GitHub analysis and **Search by name**. Open **Advanced GitHub tools** to add an optional address to a report. Development reports use schema 1.
 
 ## One-click data flow
 

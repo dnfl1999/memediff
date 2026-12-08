@@ -224,5 +224,5 @@ test('LIVE front-page GitHub analysis preserves direct reports and name search',
    since:downloaded.since,observedAt:downloaded.fetchedAt,coverage:downloaded.coverage,verifiedAgainstGitHubResponses:true,
    additionalAPIRequests:requests.length-requestCount,periods:verified,json:files.jsonFile,png:files.pngFile})});
  test.skip(githubPaused,'Live GitHub requests are paused; repository search was deferred.');
- await openAdvanced(page);await page.locator('#advanced details > summary').click();await page.locator('#search-name').fill('memediff');await page.locator('#search-submit').click();await expect(page.locator('#search-submit')).toBeEnabled({timeout:20000});await evidence(responses,diagnostics,info);await expect(page.locator('#discovery-results button').first()).toBeVisible();
+ await page.locator('#repository-search > summary').click();await page.locator('#search-name').fill('memediff');await page.locator('#search-submit').click();await expect(page.locator('#search-submit')).toBeEnabled({timeout:20000});await evidence(responses,diagnostics,info);await expect(page.locator('#discovery-results button').first()).toBeVisible();
 });

@@ -20,7 +20,7 @@ See the [website-link audit and platform update guide](docs/WEBSITE_LINKS.md) fo
 4. Select **7 days** or **30 days**, inspect original commit/release evidence, then export **PNG Receipt** and **JSON**. **Save baseline** and **Clear this project baseline** retain their existing behavior. Exports are development observations, available only after GitHub analysis succeeds.
 5. If no fresh verified mapping is available, token information remains visible with **No verified GitHub repository found.** This is a coverage limitation, not a token safety assessment or proof that no repository exists.
 
-**Advanced GitHub tools** contains repository-name search and the optional token address field for direct reports.
+Open **Search by name** below the repository form to find public repositories. **Advanced GitHub tools** contains the optional token address field for direct reports.
 
 Forks currently blocks cross-origin browser reads. GitHub Actions refreshes a limited index from recent listings and previously observed CA history, checking `coin.mint`, `coin.kind=forks` and the explicit `coin.repo`. Full-list pagination remains unconfirmed. See [data flow, evidence and limitations](docs/DISCOVERY.md).
 

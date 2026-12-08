@@ -326,6 +326,8 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .hero-input input { flex: 1; min-width: 0; margin: 0; }
 .hero-input .primary { min-width: 0; justify-content: center; }
 .hero-query p { margin: 5px 0 0; }
+.repository-search { margin-top: 8px; border-top: 0; padding-top: 0; }
+.repository-search form { margin-top: 8px; }
 .hero #status { margin: 10px 0 0; }
 .hero #status:empty { margin: 0; }
 .hero #repo-share-prefill { margin: 8px 0 0; }
@@ -366,6 +368,7 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .sample-card .sample-detail { margin: 4px 0 16px; }
 .sample-card .actions { margin-top: auto; }
 .sample-card .actions a { min-height: 38px; padding: 7px 10px; }
+.sample-card [data-sample-repository] { color: var(--lime); border-color: #40583b; }
 .sample-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; }
 .sample-source { padding-block: 5px; font-size: 13px; }
 .sample-reports > .sample-followup { margin: 14px 0 0; font-size: 13px; }

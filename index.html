@@ -36,8 +36,13 @@
         <form id="query" class="hero-query" novalidate>
           <label for="repo">Public GitHub repository</label>
           <div class="hero-input"><input id="repo" autocapitalize="none" inputmode="url" name="repo" placeholder="https://github.com/owner/repo" required maxlength="250" autocomplete="off" spellcheck="false" aria-describedby="repo-help"><button id="analyze" class="primary" type="submit">Analyze GitHub</button><button id="cancel" type="button" hidden>Cancel</button></div>
-          <p id="repo-help" class="small">Paste a GitHub URL, enter owner/repo, or <a id="find-project" class="sample-source" href="#repo-search">search by name</a>.</p>
+          <p id="repo-help" class="small">Paste a GitHub URL or enter owner/repo.</p>
         </form>
+        <details id="repository-search" class="discovery repository-search">
+          <summary>Search by name</summary>
+          <form id="repo-search" novalidate><label for="search-name">GitHub project name</label><div class="search-row"><input id="search-name" placeholder="e.g. memediff" maxlength="80" autocomplete="off"><button id="search-submit" type="submit">Search GitHub</button></div><p class="small">Shows up to 10 public repositories.</p></form>
+          <div id="discovery-status" role="status" aria-live="polite"></div><ul id="discovery-results" class="discovery-results"></ul>
+        </details>
         <p id="status" role="status" aria-live="polite"></p>
         <p id="repo-share-prefill" class="small" role="status" aria-live="polite"></p>
         <div class="hero-actions"><a class="button sample-action" href="#samples">Try Sample Report</a><button id="live-github-demo" type="button" aria-describedby="demo-caption">Live GitHub Demo</button></div>
@@ -58,10 +63,6 @@
         </details>
         <details id="advanced" class="discovery"><summary>Advanced GitHub tools</summary>
           <label for="token">Solana token address (optional)</label><input id="token" form="query" name="token" placeholder="Optional token mint address" maxlength="44" autocomplete="off" spellcheck="false" aria-describedby="repo-token-help"><p id="repo-token-help" class="small">The address is recorded in the report. GitHub analysis checks the repository independently.</p>
-          <details class="discovery"><summary>Find a repository by project name</summary>
-            <form id="repo-search" novalidate><label for="search-name">GitHub project name</label><div class="search-row"><input id="search-name" placeholder="e.g. memediff" maxlength="80" autocomplete="off"><button id="search-submit" type="submit">Search GitHub</button></div><p class="small">Up to 10 public name matches. Choose the owner and repository you intended. Search has a separate GitHub rate limit.</p></form>
-            <div id="discovery-status" role="status" aria-live="polite"></div><ul id="discovery-results" class="discovery-results"></ul>
-          </details>
         </details>
       </div>
       <div class="hero-art"><img src="./assets/memediff-logo.jpg" width="512" height="512" alt="MemeDiff’s neon lime hooded developer mascot" fetchpriority="high" decoding="async"></div>
@@ -172,7 +173,7 @@
     <section id="empty" class="empty-state" hidden><h2>GitHub report unavailable</h2><p>Check the status by the repository input or <a href="#samples">open a recorded sample</a>.</p></section>
     <section id="samples" class="sample-reports" aria-labelledby="samples-title">
       <h2 id="samples-title">Sample reports</h2>
-      <p>Recorded 30-day GitHub observations. Open an example without running a live query.</p>
+      <p>Recorded 30-day GitHub observations. Choose a sample repository, then select <strong>Analyze GitHub</strong> for current activity.</p>
       <div class="sample-grid">
         <article id="sample-vite" class="panel sample-card" aria-labelledby="sample-vite-title">
           <h3 id="sample-vite-title">vitejs/vite</h3>
@@ -180,8 +181,8 @@
           <time datetime="2026-11-26T06:38:20.845Z">Nov 26, 2026 · 06:38:20.845 UTC</time>
           <p class="sample-metrics"><span><strong>127</strong> commits</span><span><strong>14+</strong> releases</span></p>
           <p class="sample-detail">Commit collection complete. Release collection reached the 500-record API cap, so 14 is the observed count.</p>
-          <div class="actions"><a class="button" href="./assets/examples/vitejs-vite.png" target="_blank" rel="noopener">View PNG</a><a class="button" href="./assets/examples/vitejs-vite.json" download>Download JSON</a></div>
-          <div class="sample-links"><a class="sample-source" href="./?repo=vitejs%2Fvite#query" data-sample-repository>Use this repository</a><a class="sample-source" href="./cases/vite.html">Read case study</a><a class="sample-source" href="https://github.com/vitejs/vite">Source repository ↗</a></div>
+          <div class="actions"><a class="button" href="./?repo=vitejs%2Fvite#query" data-sample-repository>Use this repository</a><a class="button" href="./cases/vite.html">Read case study</a></div>
+          <div class="sample-links"><a class="sample-source" href="./assets/examples/vitejs-vite.png" target="_blank" rel="noopener">View PNG</a><a class="sample-source" href="./assets/examples/vitejs-vite.json" download>Download JSON</a><a class="sample-source" href="https://github.com/vitejs/vite">Source repository ↗</a></div>
         </article>
         <article id="sample-hello-world" class="panel sample-card" aria-labelledby="sample-hello-world-title">
           <h3 id="sample-hello-world-title">octocat/Hello-World</h3>
@@ -189,8 +190,8 @@
           <time datetime="2026-11-26T06:38:27.022Z">Nov 26, 2026 · 06:38:27.022 UTC</time>
           <p class="sample-metrics"><span><strong>0</strong> commits</span><span><strong>0</strong> releases</span></p>
           <p class="sample-detail">This public example repository returned complete collections for both measures in the selected window.</p>
-          <div class="actions"><a class="button" href="./assets/examples/octocat-hello-world.png" target="_blank" rel="noopener">View PNG</a><a class="button" href="./assets/examples/octocat-hello-world.json" download>Download JSON</a></div>
-          <div class="sample-links"><a class="sample-source" href="./?repo=octocat%2Fhello-world#query" data-sample-repository>Use this repository</a><a class="sample-source" href="./cases/hello-world.html">Read case study</a><a class="sample-source" href="https://github.com/octocat/Hello-World">Source repository ↗</a></div>
+          <div class="actions"><a class="button" href="./?repo=octocat%2Fhello-world#query" data-sample-repository>Use this repository</a><a class="button" href="./cases/hello-world.html">Read case study</a></div>
+          <div class="sample-links"><a class="sample-source" href="./assets/examples/octocat-hello-world.png" target="_blank" rel="noopener">View PNG</a><a class="sample-source" href="./assets/examples/octocat-hello-world.json" download>Download JSON</a><a class="sample-source" href="https://github.com/octocat/Hello-World">Source repository ↗</a></div>
         </article>
         <article id="sample-memediff" class="panel sample-card" aria-labelledby="sample-memediff-title">
           <h3 id="sample-memediff-title">dnfl1999/memediff</h3>
@@ -198,8 +199,8 @@
           <time datetime="2026-11-26T06:38:28.639Z">Nov 26, 2026 · 06:38:28.639 UTC</time>
           <p class="sample-metrics"><span><strong>55</strong> commits</span><span><strong>0</strong> releases</span></p>
           <p class="sample-detail">6 commits in the first 15 days and 49 in the next 15, split at Nov 11, 06:38:28.639 UTC.</p>
-          <div class="actions"><a class="button" href="./assets/examples/dnfl1999-memediff.png" target="_blank" rel="noopener">View PNG</a><a class="button" href="./assets/examples/dnfl1999-memediff.json" download>Download JSON</a></div>
-          <div class="sample-links"><a class="sample-source" href="./?repo=dnfl1999%2Fmemediff#query" data-sample-repository>Use this repository</a><a class="sample-source" href="./cases/memediff.html">Read case study</a><a class="sample-source" href="https://github.com/dnfl1999/memediff">Source repository ↗</a></div>
+          <div class="actions"><a class="button" href="./?repo=dnfl1999%2Fmemediff#query" data-sample-repository>Use this repository</a><a class="button" href="./cases/memediff.html">Read case study</a></div>
+          <div class="sample-links"><a class="sample-source" href="./assets/examples/dnfl1999-memediff.png" target="_blank" rel="noopener">View PNG</a><a class="sample-source" href="./assets/examples/dnfl1999-memediff.json" download>Download JSON</a><a class="sample-source" href="https://github.com/dnfl1999/memediff">Source repository ↗</a></div>
         </article>
       </div>
       <p class="sample-followup">Need a written comparison with source notes? <a class="sample-source" href="./reports/index.html">Explore the Development Intelligence Report</a>.</p>
