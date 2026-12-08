@@ -34,7 +34,7 @@ Enter a repository in the homepage form or choose **Search by name** to open the
 
 Open **Share a repository link** and choose **Copy repository link** or **Share repository**. The recipient gets a link with the repository field filled in and selects **Analyze GitHub** to run a current query. The link contains one repository name, such as `?repo=vitejs%2Fvite`.
 
-**My Watchlist** keeps up to 12 public repositories in this browser. Use the homepage shortcut or bookmark the page with `#watchlist` to reopen your saved list. Select **Analyze** or **Analyze again** to collect a fresh report. Select **Compare** to fill repository A in the comparison form, then choose repository B and run the comparison. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
+**My Watchlist** keeps up to 12 public repositories in this browser. Use the homepage shortcut or bookmark the page with `#watchlist` to reopen your saved list. Select **Analyze** or **Analyze again** to collect a fresh report. Select **Compare** to fill repository A. Enter repository B or choose it from **Repository B from Watchlist**, then select **Compare projects** to query GitHub. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
 
 Select **Export watchlist** to back up the saved repository names. **Import watchlist** merges the names into the current list and keeps the last saved observations of existing entries. A successful reanalysis updates a renamed repository when GitHub confirms its identity.
 

@@ -1,11 +1,17 @@
-import { DAY, inWindow } from './core.js';
+import { DAY, inWindow, parseRepo } from './core.js';
 import { dailyRateLabel, hasActivityObservation, rollingActivity } from './activity-rate.js';
 import { observedCount, periodRange } from './period-evidence.js';
 import { el, link } from './report-dom.js';
 import { compareProjects } from './project-comparison.js';
 import { sharedProjectComparison } from './share.js';
+import { readWatchlist } from './watchlist.js';
 
 const count = (value, complete) => observedCount(value > 0 || complete ? value : null, complete);
+
+function normalizedRepo(value) {
+  try { return parseRepo(value); }
+  catch { return null; }
+}
 
 function summaryCard(result, days, openReport) {
   const card = el('article', null, 'period-activity');
@@ -58,8 +64,12 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
   if (!root?.querySelector) return;
   const form = root.querySelector('form');
   const [first, second] = form.querySelectorAll('input');
-  const duration = form.querySelector('select');
+  const duration = form.querySelector('#project-days');
+  const savedSecond = form.querySelector('#project-watchlist-b');
+  const savedLabel = savedSecond.parentElement;
+  const placeholder = savedSecond.options[0];
   const submit = form.querySelector('[type="submit"]');
+  const controls = [first, second, savedSecond, duration, submit];
   const cancel = root.querySelector('#cancel-project-comparison');
   const status = root.querySelector('#project-status');
   const results = root.querySelector('#project-results');
@@ -69,6 +79,37 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
   function say(message, error = false) {
     status.textContent = message;
     status.classList.toggle('error', error);
+  }
+
+  function refreshWatchlist() {
+    if (!root.open) return;
+    let entries = [];
+    try { entries = readWatchlist(localStorage); }
+    catch { /* Manual repository input is available if local storage cannot be read. */ }
+    const current = normalizedRepo(first.value);
+    const options = entries.filter(({ repo }) => repo !== current).map(({ repo }) => {
+      const option = el('option', repo);
+      option.value = repo;
+      return option;
+    });
+    savedSecond.replaceChildren(placeholder, ...options);
+    savedSecond.value = '';
+    savedLabel.hidden = options.length === 0;
+    if (savedLabel.hidden && document.activeElement === savedSecond) second.focus();
+  }
+
+  function setRepository(input, value) {
+    if (input.value === value) return;
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function openFrom(repo) {
+    root.open = true;
+    setRepository(first, repo);
+    if (normalizedRepo(second.value) === repo) setRepository(second, '');
+    refreshWatchlist();
+    (savedLabel.hidden ? second : savedSecond).focus();
   }
 
   function render() {
@@ -98,7 +139,7 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 60000);
     applied = null;
     render();
-    for (const control of [first, second, duration, submit]) control.disabled = true;
+    for (const control of controls) control.disabled = true;
     cancel.hidden = false;
     say('Collecting both GitHub reports for the same UTC window…');
     try {
@@ -114,13 +155,21 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     } finally {
       clearTimeout(timer);
       controller = null;
-      for (const control of [first, second, duration, submit]) control.disabled = false;
+      for (const control of controls) control.disabled = false;
       cancel.hidden = true;
       release();
     }
   });
   cancel.addEventListener('click', () => controller?.abort());
   duration.addEventListener('change', render);
+  root.addEventListener('toggle', refreshWatchlist);
+  first.addEventListener('input', refreshWatchlist);
+  savedSecond.addEventListener('change', () => {
+    if (!savedSecond.value) return;
+    setRepository(second, savedSecond.value);
+    savedSecond.value = '';
+    (normalizedRepo(first.value) ? submit : first).focus();
+  });
   for (const input of [first, second]) input.addEventListener('input', () => {
     if (!applied) return;
     applied = null;
@@ -140,4 +189,5 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     if (window.location.hash === '#compare-projects') root.open = true;
     if (root.open) say('Invalid comparison link. Enter two different public GitHub repositories and choose a period.', true);
   }
+  return { openFrom, refreshWatchlist };
 }

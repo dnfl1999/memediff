@@ -12,7 +12,7 @@ function activity(entry) {
   return `${commits} · ${releases}`;
 }
 
-export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd, openLink }) {
+export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd, openLink, onWatchlistChange }) {
   if (!root?.querySelector) return () => {};
   const form = root.querySelector('form');
   const input = form.querySelector('input');
@@ -25,7 +25,9 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
 
   async function update(operation) {
     const locks = window.navigator?.locks;
-    return locks ? locks.request(WATCHLIST_KEY, operation) : operation();
+    const result = await (locks ? locks.request(WATCHLIST_KEY, operation) : operation());
+    onWatchlistChange?.();
+    return result;
   }
 
   function say(text, error = false) {
@@ -145,7 +147,10 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
   window.addEventListener('hashchange', openFromHash);
   openFromHash();
   window.addEventListener('storage', event => {
-    if (event.key === WATCHLIST_KEY || event.key === null) render();
+    if (event.key === WATCHLIST_KEY || event.key === null) {
+      render();
+      onWatchlistChange?.();
+    }
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();

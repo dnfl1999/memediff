@@ -20,11 +20,21 @@ let report = null, comparison = null, days = 30, controller = null;
 let previousSnapshot = null;
 let externalLock = false;
 let importCandidate = null, importGeneration = 0;
+const projectComparison = bindProjectComparison($('compare-projects'), {
+  acquire() {
+    if (externalLock || controller) return null;
+    lockAnalysis(true);
+    return () => lockAnalysis(false);
+  },
+  openReport: openCollectedReport,
+  record: (repo, snapshot) => recordWatchlist(repo, snapshot)
+});
 const recordWatchlist = bindWatchlist($('watchlist'), {
   currentReport: () => report,
   quickAdd: $('watch-current'),
   openLink: $('open-watchlist'),
   compare: openProjectComparison,
+  onWatchlistChange: projectComparison?.refreshWatchlist,
   analyze(repo) {
     if (externalLock || controller) return null;
     const input = $('repo');
@@ -33,15 +43,6 @@ const recordWatchlist = bindWatchlist($('watchlist'), {
     $('token').value = '';
     return runDirectAnalysis({ reuseRepositoryMetadata: false });
   }
-});
-bindProjectComparison($('compare-projects'), {
-  acquire() {
-    if (externalLock || controller) return null;
-    lockAnalysis(true);
-    return () => lockAnalysis(false);
-  },
-  openReport: openCollectedReport,
-  record: recordWatchlist
 });
 export function lockAnalysis(value) {
   externalLock = value;
@@ -229,14 +230,8 @@ function openCollectedReport(snapshot, selectedDays) {
   return true;
 }
 function openProjectComparison(repo) {
-  if (externalLock || controller) return false;
-  const first = $('project-a');
-  $('compare-projects').open = true;
-  if (first.value !== repo) {
-    first.value = repo;
-    first.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-  $('project-b').focus();
+  if (externalLock || controller || !projectComparison) return false;
+  projectComparison.openFrom(repo);
   return true;
 }
 $('compare-current')?.addEventListener('click', () => {

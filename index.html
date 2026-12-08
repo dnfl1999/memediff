@@ -90,6 +90,9 @@
           <label for="project-b">GitHub repository B<input id="project-b" placeholder="owner/repo" maxlength="250" autocomplete="off" autocapitalize="none" inputmode="url" spellcheck="false"></label>
         </div>
         <div class="actions project-actions">
+          <label for="project-watchlist-b" class="project-watchlist-picker" hidden>Repository B from Watchlist
+            <select id="project-watchlist-b"><option value="">Choose a saved repository</option></select>
+          </label>
           <label for="project-days">Shared UTC period <select id="project-days"><option value="7">7 days</option><option value="30" selected>30 days</option></select></label>
           <button type="submit">Compare projects</button>
           <button id="cancel-project-comparison" type="button" hidden>Cancel</button>

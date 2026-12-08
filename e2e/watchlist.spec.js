@@ -77,6 +77,29 @@ test('watchlist backups merge and the bookmark opens entries without sending req
   await page.reload();
   await expect(savedRepo).toBeVisible();
   await expect(watch.getByRole('link', { name: repo })).toHaveCount(1);
+
+  const comparison = page.locator('#compare-projects');
+  const picker = comparison.getByLabel('Repository B from Watchlist');
+  const manualB = comparison.getByRole('textbox', { name: 'GitHub repository B' });
+  await watch.getByRole('button', { name: `Compare ${repo}`, exact: true }).click();
+  await expect(comparison.getByRole('textbox', { name: 'GitHub repository A' })).toHaveValue(repo);
+  await expect(picker).toBeFocused();
+  await expect(picker.locator('option')).toHaveText(['Choose a saved repository', 'another/repo']);
+  await picker.selectOption('another/repo');
+  await expect(manualB).toHaveValue('another/repo');
+  await expect(comparison.getByRole('button', { name: 'Compare projects' })).toBeFocused();
+
+  await manualB.fill('https://github.com/Another/Repo');
+  await watch.getByRole('button', { name: 'Compare another/repo', exact: true }).click();
+  await expect(manualB).toHaveValue('');
+  await expect(picker.locator('option')).toHaveText(['Choose a saved repository', repo]);
+  await watch.getByRole('button', { name: `Remove ${repo}`, exact: true }).click();
+  await expect(picker).toBeHidden();
+  await manualB.fill('manual/choice');
+  await watch.getByRole('textbox', { name: 'GitHub repository to watch' }).fill('new/saved');
+  await watch.getByRole('button', { name: 'Add repository' }).click();
+  await expect(picker.locator('option')).toHaveText(['Choose a saved repository', 'new/saved']);
+  await expect(manualB).toHaveValue('manual/choice');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(github).toEqual([]);
 });
