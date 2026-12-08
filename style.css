@@ -338,6 +338,8 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .repository-tool form { margin-top: 12px; }
 .repository-tool p:empty { display: none; }
 .watchlist-items { list-style: none; padding: 0; margin: 14px 0 0; }
+.watchlist-weekly-summary { margin-top: 14px; }
+.watchlist-weekly-summary p { margin: 4px 0 0; }
 .watchlist-items li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .watchlist-items h3, .watchlist-items p { margin: 0 0 6px; }
 .project-inputs label { min-width: 0; }

@@ -4,7 +4,7 @@ import { observedCount } from './period-evidence.js';
 import { el, link } from './report-dom.js';
 import { downloadBlob } from './download.js';
 import { addWatchedRepo, exportWatchlist, importWatchlist, MAX_WATCHLIST_BACKUP_BYTES, readWatchlist,
-  recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, WATCHLIST_KEY } from './watchlist.js';
+  recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, summarizeSavedWeeks, WATCHLIST_KEY } from './watchlist.js';
 
 function activity(entry) {
   const commits = `${observedCount(entry.commits, entry.commitsComplete)} ${entry.commits === 1 ? 'commit' : 'commits'}`;
@@ -18,6 +18,8 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
   const input = form.querySelector('input');
   const status = root.querySelector('[role="status"]');
   const list = root.querySelector('ul');
+  const weeklySummary = root.querySelector('#watchlist-weekly-summary');
+  const weeklyCounts = weeklySummary.querySelector('p');
   const backup = root.querySelector('#watchlist-export');
   const restore = root.querySelector('#watchlist-import');
   const backupFile = root.querySelector('#watchlist-file');
@@ -51,25 +53,29 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     if (!root.open) return;
     try {
       const entries = readWatchlist(localStorage);
-      list.replaceChildren(...entries.map(watchedItem));
+      const observations = entries.map(({ repo, last: stored }) => ({ repo, stored, last: savedWatchlistObservation(stored) }));
+      const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations.map(({ last }) => last));
+      weeklySummary.hidden = observations.length === 0;
+      weeklyCounts.textContent = `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity · ${missing} without a saved week. Each project uses its own saved UTC window.`;
+      list.replaceChildren(...observations.map(watchedItem));
       if (!entries.length) list.append(el('li', 'Your watchlist is empty.', 'small'));
       if (backup) backup.disabled = !entries.length;
     } catch {
+      weeklySummary.hidden = true;
+      weeklyCounts.textContent = '';
       list.replaceChildren();
       if (backup) backup.disabled = true;
       say('Could not read the watchlist in this browser.', true);
     }
   }
 
-  function watchedItem({ repo, last: stored }) {
-    const last = savedWatchlistObservation(stored);
+  function watchedItem({ repo, stored, last }) {
     const item = el('li');
     const name = el('h3');
     name.append(link(repo, `https://github.com/${repo}`));
     item.append(name);
     if (last) {
       item.append(el('p', `Last analyzed ${formatDate(last.observedAt)} · ${last.branch || 'No default branch'}`, 'small'));
-      item.append(el('p', `30-day observation · ${activity(last)}`, 'small'));
       if (last.week) {
         const week = last.week;
         const duration = Date.parse(last.observedAt) - Date.parse(week.since);
@@ -79,7 +85,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
         if (week.rateDelta !== null) item.append(el('p', `Daily rate change from the previous 7-day observation ${dailyRateLabel(week.rateDelta, true)}`, 'small'));
         const evidence = el('p', null, 'watchlist-week-evidence');
         if (week.commit) evidence.append(link('Observed commit', week.commit));
-        if (week.release) evidence.append(link('Observed release', week.release));
+        if (week.release && week.release !== last.latestRelease?.url) evidence.append(link('Observed release', week.release));
         if (evidence.childNodes.length) item.append(evidence);
       }
       if (last.change?.differentSource) item.append(el('p', 'Change since previous analysis Unknown · Default branch or repository changed.', 'small'));
@@ -87,6 +93,16 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
         const { change } = last;
         item.append(el('p', `Observed after ${formatDate(change.previousAt)} · ${activity(change)}${change.clipped ? ' · Earlier dates are outside the current collection' : ''}`, 'small watchlist-change'));
       }
+      if (last.latestRelease) {
+        const { date, name, url, prerelease } = last.latestRelease;
+        const release = el('p', 'Latest observed public release · ', 'small');
+        release.append(link(name || 'Open release', url), document.createTextNode(
+          ` · ${formatDate(date)}${prerelease ? ' · Prerelease' : ''}${last.releasesComplete ? '' : ' · Incomplete release collection'}`));
+        item.append(release);
+      } else if (!last.releasesComplete || last.releases > 0) {
+        item.append(el('p', 'Latest release details unavailable in this saved observation.', 'small'));
+      }
+      item.append(el('p', `30-day observation · ${activity(last)}`, 'small'));
     } else if (stored) {
       item.append(el('p', 'Saved observation unavailable. Analyze again to update it.', 'small'));
     } else {

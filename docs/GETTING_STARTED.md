@@ -38,7 +38,7 @@ Open **Share a repository link** and choose **Copy repository link** or **Share 
 
 Select **Export watchlist** to back up the saved repository names. **Import watchlist** merges the names into the current list and keeps the last saved observations of existing entries. A successful reanalysis updates a renamed repository when GitHub confirms its identity.
 
-After an analysis, the report offers shortcuts to save the repository, start a comparison, or share its link. Watchlist entries show the latest seven-day window, observed counts, daily rate, and available original evidence. A rate change is shown when both weekly observations are complete for the same repository and branch.
+After an analysis, the report offers shortcuts to save the repository, start a comparison, or share its link. The Watchlist weekly summary counts projects with activity, confirmed zero activity, unknown activity, or no saved week using each project's saved UTC window. Each entry shows the observed counts, daily rate, and available evidence, including the latest public release found in its saved observation. A rate change is shown when both weekly observations are complete for the same repository and branch.
 
 Use **Compare GitHub Projects** to query two different public repositories against one shared UTC cutoff. Compare counts, daily rates and collection coverage for 7 or 30 days. **Open report and exports** opens that project's collected report for PNG or JSON download without a second query.
 

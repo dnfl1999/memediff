@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DAY, summarize } from '../src/core.js';
 import { addWatchedRepo, exportWatchlist, importWatchlist, MAX_WATCHLIST,
-  readWatchlist, recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, WATCHLIST_KEY } from '../src/watchlist.js';
+  readWatchlist, recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, summarizeSavedWeeks, WATCHLIST_KEY } from '../src/watchlist.js';
 
 const repo = 'fixture/project';
 const first = Date.parse('2026-11-30T03:05:00Z');
@@ -96,6 +96,49 @@ test('an existing watchlist observation can gain weekly evidence after a refresh
   assert.equal(last.change.commits, 1);
   assert.equal(last.week.commits, 1);
   assert.equal(last.week.rateDelta, null);
+});
+
+test('latest saved release uses the newest valid evidence and keeps older observations readable', () => {
+  const local = storage();
+  const snapshot = report(first, { releases: [first - 31 * DAY, first - 2 * DAY, first - DAY, first + 1, first] });
+  snapshot.releases[2].name = ' Release candidate ';
+  snapshot.releases[2].prerelease = true;
+  snapshot.releases[4].url = 'https://github.com/another/repo/releases/tag/wrong';
+  addWatchedRepo(local, repo, snapshot);
+
+  const { last } = readWatchlist(local)[0];
+  const saved = savedWatchlistObservation(last);
+  assert.deepEqual(saved.latestRelease, { date: iso(first - DAY), name: 'Release candidate',
+    url: `https://github.com/${repo}/releases/tag/v3`, prerelease: true });
+  const { latestRelease, ...legacy } = last;
+  assert.equal(savedWatchlistObservation(legacy).latestRelease, null);
+  for (const invalid of [
+    { ...latestRelease, date: iso(first - 30 * DAY - 1) },
+    { ...latestRelease, date: iso(first + 1) },
+    { ...latestRelease, url: 'https://github.com/another/repo/releases/tag/wrong' }
+  ]) {
+    const recovered = savedWatchlistObservation({ ...legacy, latestRelease: invalid });
+    assert.equal(recovered.latestRelease, null);
+    assert.deepEqual(recovered.week, saved.week);
+  }
+});
+
+test('weekly summary separates observed activity, complete zeros, incomplete values and missing weeks', () => {
+  const local = storage();
+  const saved = snapshot => {
+    const entry = storage();
+    addWatchedRepo(entry, repo, snapshot);
+    return savedWatchlistObservation(readWatchlist(entry)[0].last);
+  };
+  addWatchedRepo(local, repo);
+  const legacy = saved(report(first));
+  assert.deepEqual(summarizeSavedWeeks([
+    saved(report(first, { complete: false, releases: [first] })),
+    saved(report(first - 2 * DAY)),
+    saved(report(first, { complete: false })),
+    savedWatchlistObservation(readWatchlist(local)[0].last),
+    { ...legacy, week: null }
+  ]), { active: 1, quiet: 1, unknown: 1, missing: 2 });
 });
 
 test('a confirmed repository rename merges aliases without discarding the previous observation', () => {

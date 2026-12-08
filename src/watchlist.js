@@ -20,6 +20,18 @@ function canonicalName(value) {
   catch { return false; }
 }
 
+function observedRelease(value, repo, start, end) {
+  const date = utcMillis(value?.date);
+  const url = releaseSource(repo, value?.url);
+  if (!url || !(date >= start && date <= end)) return null;
+  return {
+    date: new Date(date).toISOString(),
+    name: typeof value.name === 'string' ? value.name.trim().slice(0, 160) : '',
+    url,
+    prerelease: value.prerelease === true
+  };
+}
+
 export function savedWatchlistObservation(value) {
   const end = utcMillis(value?.observedAt);
   if (!value || !canonicalName(value.repo) || !Number.isFinite(end) ||
@@ -42,7 +54,19 @@ export function savedWatchlistObservation(value) {
     rateDelta: comparableWeek && Number.isFinite(week.rateDelta) ? week.rateDelta : null
   } : null;
   return { ...value, repositoryId: validId(value.repositoryId) ? value.repositoryId : null,
-    change: validChange ? change : null, week: weekly };
+    change: validChange ? change : null, week: weekly,
+    latestRelease: observedRelease(value.latestRelease, value.repo, end - 30 * DAY, end) };
+}
+
+export function summarizeSavedWeeks(observations) {
+  const totals = { active: 0, quiet: 0, unknown: 0, missing: 0 };
+  for (const last of observations) {
+    if (!last?.week) totals.missing++;
+    else if (last.week.commits > 0 || last.week.releases > 0) totals.active++;
+    else if (last.commitsComplete && last.releasesComplete) totals.quiet++;
+    else totals.unknown++;
+  }
+  return totals;
 }
 
 export function readWatchlist(storage) {
@@ -112,6 +136,11 @@ function observation(report, previous = null) {
   const window = rollingActivity(report, 30);
   const totals = report?.metrics?.[30];
   if (!window || window.durationMs <= 0 || !totals || report.source !== 'github-live' || !hasActivityObservation(report)) return null;
+  let latestRelease = null;
+  for (const row of report.releases) {
+    const release = observedRelease(row, report.repo, window.start, window.end);
+    if (release && (!latestRelease || release.date > latestRelease.date)) latestRelease = release;
+  }
   return {
     repo: report.repo,
     repositoryId: report.repositoryId ?? null,
@@ -122,7 +151,8 @@ function observation(report, previous = null) {
     commitsComplete: report.coverage.commits,
     releasesComplete: report.coverage.releases,
     change: observedChange(previous, report, window),
-    week: weeklyObservation(report, previous)
+    week: weeklyObservation(report, previous),
+    latestRelease
   };
 }
 

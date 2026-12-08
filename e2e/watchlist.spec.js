@@ -25,7 +25,11 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
   await expect(watch.getByRole('status')).toBeFocused();
   await expect(watch).toContainText('Saved 7-day observation');
   await expect(watch).toContainText('Daily rate');
+  await expect(watch.getByRole('region', { name: 'Saved weekly summary' })).toContainText('1 with observed activity');
   await expect(watch.getByRole('link', { name: 'Observed commit' })).toHaveAttribute('href', /^https:\/\/github\.com\/fixture\/project\/commit\/[a-f0-9]{40}$/);
+  const latestRelease = watch.getByRole('link', { name: 'Fixture v1' });
+  await expect(latestRelease).toHaveAttribute('href', 'https://github.com/fixture/project/releases/tag/v1');
+  await expect(watch.getByText(/Latest observed public release/)).toContainText('Prerelease');
 
   await watch.getByRole('button', { name: `Compare ${repo}`, exact: true }).click();
   await expect(page.locator('#project-a')).toHaveValue(repo);
@@ -77,6 +81,7 @@ test('watchlist backups merge and the bookmark opens entries without sending req
   await page.reload();
   await expect(savedRepo).toBeVisible();
   await expect(watch.getByRole('link', { name: repo })).toHaveCount(1);
+  await expect(watch.getByRole('region', { name: 'Saved weekly summary' })).toContainText('2 without a saved week');
 
   const comparison = page.locator('#compare-projects');
   const picker = comparison.getByLabel('Repository B from Watchlist');

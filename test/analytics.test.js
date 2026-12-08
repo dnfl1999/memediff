@@ -79,6 +79,28 @@ test('direct analysis outcomes and report requests use the existing production e
     method === 'POST' && body.type === 'event' && body.payload.tag === 'production' && body.payload.url === '/memediff/'));
 });
 
+test('DevHunt referral records only the exact HTTPS host and omits both URLs’ private details', async t => {
+  const client = await analytics(t, {
+    url: 'https://dnfl1999.github.io/memediff/?ref=devhunt&repo=private%2Finput#query',
+    referrer: 'https://devhunt.org/tool/private-path?visitor=private-value#private-fragment'
+  });
+  await Promise.resolve();
+  const [{ body: { payload } }] = client.captured;
+  assert.equal(payload.referrer, 'https://devhunt.org');
+  assert.equal(payload.url, '/memediff/');
+  assert.equal(payload.tag, 'production');
+  assert.doesNotMatch(JSON.stringify(payload), /private|\?ref=/);
+});
+
+for (const referrer of ['', 'http://devhunt.org/', 'https://www.devhunt.org/', 'https://tools.devhunt.org/',
+  'https://devhunt.org.example.test/', 'https://devhunt.org:8443/', 'https://hashnode.com/']) {
+  test(`leaves the DevHunt campaign query unattributed for referrer ${referrer || '(missing)'}`, async t => {
+    const client = await analytics(t, { url: 'https://dnfl1999.github.io/memediff/?ref=devhunt', referrer });
+    await Promise.resolve();
+    assert.equal(client.captured[0].body.payload.referrer, '');
+  });
+}
+
 for (const [name, options] of [
   ['automation', { navigator: { webdriver: true } }],
   ['global privacy control', { navigator: { globalPrivacyControl: true } }],
@@ -89,7 +111,7 @@ for (const [name, options] of [
   ['case URL outside current scope', { url: 'https://dnfl1999.github.io/memediff/cases/vite.html' }]
 ]) {
   test(`analytics excludes ${name}`, async t => {
-    const client = await analytics(t, options);
+    const client = await analytics(t, { referrer: 'https://devhunt.org/tool/memediff', ...options });
     client.click('./cases/vite.html');
     client.recordAnalysis('analysis_start', 'github');
     client.recordAnalysis('analysis_success', 'github');

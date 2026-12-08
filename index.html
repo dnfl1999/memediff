@@ -75,6 +75,10 @@
         <div class="hero-input"><input id="watchlist-repo" placeholder="owner/repo" autocomplete="off" autocapitalize="none" inputmode="url" spellcheck="false" maxlength="250"><button type="submit">Add repository</button></div>
       </form>
       <p id="watchlist-status" class="small" role="status" aria-live="polite" tabindex="-1"></p>
+      <section id="watchlist-weekly-summary" class="watchlist-weekly-summary" aria-labelledby="watchlist-weekly-heading" hidden>
+        <h3 id="watchlist-weekly-heading">Saved weekly summary</h3>
+        <p class="small"></p>
+      </section>
       <ul class="watchlist-items"></ul>
       <div class="actions">
         <button id="watchlist-export" type="button" disabled>Export watchlist</button>

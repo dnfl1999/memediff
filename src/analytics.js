@@ -9,7 +9,7 @@ const sampleLinks = new Set([
   './cases/vite.html', './cases/hello-world.html', './cases/memediff.html', './reports/index.html'
 ]);
 const referralSites = new Set([
-  'alternativeto.net', 'bing.com', 'dev.to', 'github.com', 'google.co.kr', 'google.com',
+  'alternativeto.net', 'bing.com', 'dev.to', 'devhunt.org', 'github.com', 'google.co.kr', 'google.com',
   'indiehackers.com', 'news.ycombinator.com', 'producthunt.com', 'reddit.com', 'old.reddit.com',
   't.co', 't.me', 'telegram.org', 'twitter.com', 'x.com'
 ]);
@@ -32,7 +32,8 @@ function referringOrigin() {
   try {
     const referrer = new URL(document.referrer);
     const host = referrer.hostname.replace(/^www\./, '');
-    return referrer.protocol === 'https:' && referralSites.has(host) ? `https://${host}` : '';
+    const exactDevHunt = host !== 'devhunt.org' || referrer.host === 'devhunt.org';
+    return referrer.protocol === 'https:' && referralSites.has(host) && exactDevHunt ? `https://${host}` : '';
   } catch {
     return '';
   }
