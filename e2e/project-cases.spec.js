@@ -38,11 +38,18 @@ test.describe('static observation evidence', () => {
       if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
       await page.goto('./#samples');
       const { origin } = new URL(page.url());
+      const imageUrl = new URL(`./assets/examples/${sample.asset}.png`, page.url()).href;
       const thirdParty = [];
       page.on('request', request => {
         if (new URL(request.url()).origin !== origin) thirdParty.push(request.url());
       });
-      await page.locator(`#${sample.card}`).getByRole('link', { name: 'Read case study' }).click();
+      const [imageRequest] = await Promise.all([
+        page.waitForRequest(request => request.resourceType() === 'image' && request.url() === imageUrl),
+        page.locator(`#${sample.card}`).getByRole('link', { name: 'Read case study' }).click()
+      ]);
+      const imageResponse = await imageRequest.response();
+      const imageOutcome = imageResponse ? `HTTP ${imageResponse.status()}` : imageRequest.failure()?.errorText;
+      expect(imageResponse?.ok(), `Case PNG request: ${imageUrl} (${imageOutcome})`).toBe(true);
 
       await expect(page).toHaveURL(new RegExp(`/cases/${sample.name}\\.html$`));
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -57,8 +64,11 @@ test.describe('static observation evidence', () => {
       }
       await expect(page.getByRole('link', { name: /Open .* in MemeDiff/ }))
         .toHaveAttribute('href', `../?repo=${encodeURIComponent(sample.repository)}`);
-      await expect(page.getByRole('img')).toBeVisible();
-      expect(await page.getByRole('img').evaluate(img => img.naturalWidth)).toBe(1400);
+      const image = page.getByRole('img');
+      await expect(image).toBeVisible();
+      await expect(image, 'Case PNG loading has finished').toHaveJSProperty('complete', true);
+      await expect(image, 'Decoded case PNG width').toHaveJSProperty('naturalWidth', 1400);
+      await expect(image, 'Decoded case PNG height').toHaveJSProperty('naturalHeight', 1020);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect(thirdParty).toEqual([]);
     });
