@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { refreshForksIndex, summarizeIndexHealth } from '../scripts/forks-refresh.mjs';
+import { refreshForksIndex, summarizeIndexHealth, verifyPublishedForksUpdate } from '../scripts/forks-refresh.mjs';
 import { OFFICIAL_CA, verifyForksCoin } from '../src/token-data.js';
 import { associationHealth } from '../src/index-health.js';
 
@@ -132,6 +132,9 @@ const mintFor = n => '1'.repeat(30) + alphabet[Math.floor(n / 58)] + alphabet[n 
 const public117 = { ...previous, entries: [...previous.entries,
   ...Array.from({ length: 115 }, (_, i) => { const mint = mintFor(i + 256); return verifyForksCoin(mint, coin(mint), oldAt); })] };
 const checkedIn27 = { ...previous, entries: public117.entries.slice(0,27) };
+const sourceSha = 'a'.repeat(40);
+const codeRun = { runId: '77', runAttempt: '1', sourceSha };
+const scheduledRun = { runId: '88', runAttempt: '2', sourceSha, scheduled: true, allowDeployedFallback: true };
 
 test('deployment failure preserves all 117 public entries and timestamps and records the actual operations reason', async t => {
   const f = await fixture(t);
@@ -150,6 +153,86 @@ test('deployment failure preserves all 117 public entries and timestamps and rec
   assert.equal(result.health.counts.expired,117);
   assert.equal(result.health.lastVerifiedAt,oldAt);
   assert.equal(result.health.nextExpiry,null);
+});
+
+test('scheduled Forks DNS failure preserves all 117 expired entries without writing a candidate', async t => {
+  const f = await fixture(t);
+  const published = { ...public117, operation: { outcome: 'retained', sourceSha } };
+  const result = await f.run(url => {
+    if (url.hostname.endsWith('github.io')) return json(published);
+    if (url.pathname.endsWith('/recent')) throw new TypeError('fetch failure', { cause: { code: 'ENOTFOUND' } });
+    assert.fail('unexpected request after DNS failure');
+  }, { ...scheduledRun, local: checkedIn27 });
+  assert.equal(result.status, 'retained-published-index');
+  assert.equal(result.failure.category, 'dns');
+  assert.deepEqual(result.index, published);
+  assert.equal(result.health.counts.expired, 117);
+  assert.equal(result.health.lastVerifiedAt, oldAt);
+  assert.equal(result.freshlyVerified, 0);
+  assert.equal(f.requests.length, 2);
+  assert.equal(f.requests[0].searchParams.get('probe'), '88-2');
+  assert.equal(await readFile(f.path, 'utf8'), f.original);
+});
+
+test('unchanged scheduled candidates and fresh timestamps require only the public index and recent listing', async t => {
+  const f = await fixture(t);
+  const { index } = await f.run(() => undefined, codeRun);
+  const before = await readFile(f.path, 'utf8');
+  f.requests.length = 0;
+  const result = await f.run(url => {
+    if (url.hostname.endsWith('github.io')) return json(index);
+    if (url.pathname.endsWith('/recent')) return json({ ok: true, tokens: [{ mint: secondary }, { mint: secondary }] });
+    assert.fail('a current snapshot should make no coin requests');
+  }, scheduledRun);
+  assert.equal(result.status, 'unchanged');
+  assert.deepEqual(result.index, index);
+  assert.equal(result.freshlyVerified, 0);
+  assert.equal(result.retainedCount, 2);
+  assert.equal(f.requests.length, 2);
+  assert.equal(await readFile(f.path, 'utf8'), before);
+});
+
+for (const reason of ['new mint', 'expiry', 'previously retained']) {
+  test(`scheduled ${reason} runs real verification once and binds the result to the publication`, async t => {
+    const f = await fixture(t);
+    const { index } = await f.run(() => undefined, codeRun);
+    const candidate = mintFor(271);
+    if (reason === 'expiry') {
+      index.checkedAt = new Date(Date.now() - 43 * 3600000).toISOString();
+      for (const entry of index.entries) entry.checkedAt = index.checkedAt;
+    }
+    if (reason === 'previously retained') index.operation.outcome = 'retained';
+    f.requests.length = 0;
+    const result = await f.run(url => {
+      if (url.hostname.endsWith('github.io')) return json(index);
+      if (url.pathname.endsWith('/recent') && reason === 'new mint') return json({ ok: true, tokens: [{ mint: secondary }, { mint: candidate }] });
+    }, scheduledRun);
+    assert.equal(result.status, 'refreshed');
+    const count = reason === 'new mint' ? 3 : 2;
+    assert.equal(result.freshlyVerified, count);
+    assert.equal(f.requests.filter(url => url.pathname.endsWith('/recent')).length, 1);
+    assert.equal(f.requests.filter(url => url.searchParams.has('mint')).length, count);
+    assert.deepEqual(JSON.parse(await readFile(f.path, 'utf8')), result.index);
+    const requests = [];
+    const options = { ...scheduledRun, fetcher: url => { requests.push(url); return json(result.index); } };
+    const health = await verifyPublishedForksUpdate(options);
+    assert.equal(health.entryCount, count);
+    assert.equal(new URL(requests[0]).searchParams.get('run'), '88-2');
+    await assert.rejects(verifyPublishedForksUpdate({ ...options, runAttempt: '1' }), /does not match/);
+    await assert.rejects(verifyPublishedForksUpdate({ ...options, sourceSha: 'b'.repeat(40) }), /does not match/);
+  });
+}
+
+test('an absent or stale published source marker blocks a scheduled deployment before requesting Forks', async t => {
+  const f = await fixture(t);
+  for (const operation of [undefined, { sourceSha: 'b'.repeat(40) }]) {
+    await assert.rejects(f.run(url => {
+      if (url.hostname.endsWith('github.io')) return json({ ...public117, operation });
+      assert.fail('a mismatched revision must not query Forks');
+    }, scheduledRun), error => error.refresh?.failure.stage === 'published-index' && error.refresh.health.entryCount === 117);
+  }
+  assert.equal(f.requests.length, 2);
+  assert.equal(await readFile(f.path, 'utf8'), f.original);
 });
 
 test('a fetch failure of the public index prevents any overwrite using only local history', async t => {

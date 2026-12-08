@@ -145,7 +145,7 @@ async function collect(group, env) {
     if (stage !== group) continue;
     const outcome = env[`QA_${key.toUpperCase()}_OUTCOME`];
     let check = emptyQa(outcome === 'skipped' ? 'skipped' : 'unavailable', record);
-    let githubDemo = 'Unavailable';
+    let githubDemo = outcome === 'skipped' ? 'Not run' : 'Unavailable';
     if (['success', 'failure'].includes(outcome)) {
       try {
         const path = reports[key];

@@ -5,8 +5,12 @@ import { forkDiagnostic } from './index-diagnostic.mjs';
 const path = process.argv[2] ?? 'data/forks-index.json';
 const local = JSON.parse(await readFile('data/forks-index.json', 'utf8'));
 const summary = process.env.GITHUB_STEP_SUMMARY;
-const runId = process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REPOSITORY === 'dnfl1999/memediff'
-  ? process.env.GITHUB_RUN_ID : undefined;
+const scheduled = process.env.GITHUB_EVENT_NAME === 'schedule';
+const production = process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REPOSITORY === 'dnfl1999/memediff' &&
+  process.env.GITHUB_REF === 'refs/heads/main';
+const runId = production ? process.env.GITHUB_RUN_ID : undefined;
+const runAttempt = production ? process.env.GITHUB_RUN_ATTEMPT : undefined;
+const sourceSha = production ? process.env.GITHUB_SHA : undefined;
 
 function healthSummary(health) {
   if (!health) return 'Last successful verification and expiry are unavailable because the published index could not be validated.';
@@ -49,14 +53,19 @@ async function publishDiagnostic(input) {
 }
 
 try {
-  const result = await refreshForksIndex({ path, local, runId,
+  const result = await refreshForksIndex({ path, local, runId, runAttempt, sourceSha, scheduled,
     allowDeployedFallback: process.env.ALLOW_DEPLOYED_FALLBACK === 'true' });
   const { status, health, failure, freshlyVerified, retainedCount } = result;
-  const retained = status === 'retained-published-index';
-  const message = retained ? 'Forks refresh failed. The deployment artifact reuses the published records and their original timestamps.'
-    : 'Forks refresh completed and the validated index was written.';
-  if (retained) console.log(`::warning::${message}`);
-  await publishDiagnostic({ state: retained ? 'retained' : 'refreshed', health, failure, newlyVerified: freshlyVerified, retained: retainedCount });
+  const state = status === 'retained-published-index' ? 'retained' : status;
+  const messages = {
+    retained: scheduled ? 'Forks refresh failed. The scheduled deployment is skipped and the published index keeps its original timestamps.'
+      : 'Forks refresh failed. The deployment artifact reuses the published records and their original timestamps.',
+    unchanged: 'The recent Forks candidates are unchanged and existing verification is still current. The published index is untouched.',
+    refreshed: 'Forks refresh completed and the validated index was written.'
+  };
+  const message = messages[state];
+  if (state === 'retained') console.log(`::warning::${message}`);
+  await publishDiagnostic({ state, health, failure, newlyVerified: freshlyVerified, retained: retainedCount });
   await publishSummary(`${message}\n\nNewly verified: ${freshlyVerified}. Retained: ${retainedCount}. Pages deployment and public QA are reported in their own jobs.`, health, failure);
 } catch (error) {
   const message = 'Forks index refresh failed. The existing Pages deployment was preserved.';

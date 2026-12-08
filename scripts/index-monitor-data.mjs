@@ -13,7 +13,8 @@ const api = `https://api.github.com/repos/${repository}`;
 const refreshSteps = new Set([
   'Refresh exact-mint associations from official Forks API',
   'Prepare exact-mint index for Pages',
-  'Prepare exact-mint index and report verification health'
+  'Prepare exact-mint index and report verification health',
+  'Check and prepare scheduled Forks index'
 ]);
 
 export const validId = value => /^[1-9]\d{0,19}$/.test(String(value));
@@ -126,7 +127,7 @@ const withinRun = (at, run) => utcMillis(at) >= startedAt(run) && utcMillis(at) 
 
 function refreshStep(jobs) {
   const verify = jobs.find(job => job.name === 'verify');
-  const step = verify?.steps?.find(step => refreshSteps.has(step.name));
+  const step = verify?.steps?.find(step => refreshSteps.has(step.name) && step.conclusion !== 'skipped');
   const health = jobs.find(job => job.name === 'forks-health');
   const upstream = health?.steps?.find(step => step.name === 'Check upstream Forks refresh outcome');
   const preparation = step?.conclusion;

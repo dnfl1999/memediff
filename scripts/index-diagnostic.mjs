@@ -37,11 +37,12 @@ function validForks(forks) {
   if (forks.state === 'not-run' || forks.state === 'unavailable') {
     return [forks.observedAt, forks.newlyVerified, forks.retained, forks.latestVerifiedAt, forks.officialVerifiedAt, forks.failure].every(value => value === null);
   }
-  if (!['refreshed', 'retained', 'failed'].includes(forks.state) || !timestamp(forks.observedAt) || !count(forks.newlyVerified) ||
+  if (!['refreshed', 'retained', 'failed', 'unchanged'].includes(forks.state) || !timestamp(forks.observedAt) || !count(forks.newlyVerified) ||
       (forks.retained !== null && !count(forks.retained)) || forks.newlyVerified + (forks.retained ?? 0) > 200 || !validFailure(forks.failure)) return false;
   const hasTimes = timestamp(forks.latestVerifiedAt) && timestamp(forks.officialVerifiedAt) &&
     utcMillis(forks.officialVerifiedAt) <= utcMillis(forks.latestVerifiedAt) && utcMillis(forks.latestVerifiedAt) <= utcMillis(forks.observedAt);
   if (forks.state === 'refreshed') return forks.newlyVerified > 0 && forks.retained !== null && hasTimes && forks.failure === null;
+  if (forks.state === 'unchanged') return forks.newlyVerified === 0 && forks.retained > 0 && hasTimes && forks.failure === null;
   if (forks.state === 'retained') return forks.newlyVerified === 0 && forks.retained > 0 && hasTimes && forks.failure !== null;
   return forks.newlyVerified === 0 && (hasTimes || (forks.latestVerifiedAt === null && forks.officialVerifiedAt === null));
 }
@@ -90,7 +91,7 @@ export function buildDiagnostic({ runId, runAttempt, workflow, event, stages, re
   const skipped = refreshOutcome === 'skipped' || (!refreshOutcome && (event === 'pull_request' || stages.verify === 'skipped'));
   let forks = emptyForks(skipped ? 'not-run' : 'unavailable');
   if (attempted && validForks(fromStep) && ((refreshOutcome === 'failure' && fromStep.state === 'failed') ||
-      (refreshOutcome === 'success' && ['refreshed', 'retained'].includes(fromStep.state))) &&
+      (refreshOutcome === 'success' && ['refreshed', 'retained', 'unchanged'].includes(fromStep.state))) &&
       utcMillis(fromStep.observedAt) <= utcMillis(now)) forks = fromStep;
   const value = { schemaVersion: qa === undefined ? 1 : 2, runId, runAttempt, workflow, event, recordedAt: now,
     actionsURL: diagnosticRunURL(runId), stages: { verify: diagnosticStage(stages.verify), deploy: diagnosticStage(stages.deploy),

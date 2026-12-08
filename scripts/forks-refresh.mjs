@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,11 +11,19 @@ const recentURL = `${forkAPI}/tokens/recent`;
 const publishedURL = 'https://dnfl1999.github.io/memediff/data/forks-index.json';
 const officialRepo = 'dnfl1999/memediff';
 const cap = 200;
+const noAssociation = 'No exact forks-kind repository association';
 const temporaryHTTP = new Set([500, 502, 503, 504]);
 const dnsCodes = /^(?:ENOTFOUND|EAI_(?:AGAIN|FAIL|NONAME))$/;
 const tcpCodes = /^(?:ECONN(?:RESET|REFUSED|ABORTED)|ENET(?:DOWN|UNREACH)|EHOST(?:DOWN|UNREACH)|EPIPE|UND_ERR_SOCKET)$/;
 const tlsCodes = /^(?:ERR_(?:TLS|SSL)_[A-Z_]+|CERT_[A-Z_]+|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT(?:_LOCALLY)?)$/;
 const timeoutCodes = /^(?:ETIMEDOUT|UND_ERR_(?:CONNECT|HEADERS|BODY)_TIMEOUT)$/;
+const sourceRevision = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
+const runNumber = value => typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value);
+
+function candidateMint(item) {
+  try { return parseToken(item?.mint); }
+  catch { return null; }
+}
 
 function networkCodes(error) {
   if (!error) return [];
@@ -93,8 +101,26 @@ export function summarizeIndexHealth(index, now = Date.now()) {
       expiresAt: new Date(official.window.expiresAt).toISOString() } : null };
 }
 
+export async function verifyPublishedForksUpdate({ runId, runAttempt, sourceSha, fetcher = fetch }) {
+  if (!runNumber(runId) || !runNumber(runAttempt) || !sourceRevision(sourceSha)) {
+    throw new Error('Scheduled Forks publication requires the expected run, attempt and code revision.');
+  }
+  const url = new URL(publishedURL);
+  url.searchParams.set('run', `${runId}-${runAttempt}`);
+  const index = await readJSON(url.href, { fetcher, timeout: 8000 });
+  const operation = index?.operation;
+  if (!indexEntries(index) || operation?.runId !== runId || operation.runAttempt !== runAttempt ||
+      operation.sourceSha !== sourceSha || operation.outcome !== 'refreshed' || operation.indexCheckedAt !== index.checkedAt ||
+      !validDate(operation.at) || operation.at < index.checkedAt ||
+      !Number.isInteger(index.coverage?.verified) || index.coverage.verified < 1 || index.coverage.verified > index.entries.length) {
+    throw new Error('The public index does not match this scheduled verification.');
+  }
+  return summarizeIndexHealth(index);
+}
+
 export async function refreshForksIndex({ path, local, allowDeployedFallback = false, fetcher = fetch,
-  log = value => console.log(JSON.stringify(value)), wait = delay, timeout = 8000, signal = AbortSignal.timeout(120000), runId }) {
+  log = value => console.log(JSON.stringify(value)), wait = delay, timeout = 8000, signal = AbortSignal.timeout(120000),
+  runId, runAttempt, sourceSha, scheduled = false }) {
   const options = { fetcher, log, signal, wait, timeout };
   const warn = event => log({ ...event, at: new Date().toISOString() });
   const failed = (error, stage, index = null) => {
@@ -105,24 +131,23 @@ export async function refreshForksIndex({ path, local, allowDeployedFallback = f
   };
   let published, previous;
   try {
-    published = await request(publishedURL, options);
+    const baseline = scheduled && runNumber(runId) && runNumber(runAttempt)
+      ? `${publishedURL}?probe=${runId}-${runAttempt}` : publishedURL;
+    published = await request(baseline, options);
     previous = indexEntries(published);
     if (!previous) throw new LookupError('data', 'Published index failed validation. The deployment artifact was left untouched.');
+    if (scheduled && (!sourceRevision(sourceSha) || published.operation?.sourceSha !== sourceSha)) {
+      warn({ event: 'scheduled-source-mismatch' });
+      throw new LookupError('verification', 'Scheduled refresh requires the deployed code revision. Use the normal code deployment path.');
+    }
   } catch (error) {
-    failed(error, 'published-index');
+    failed(error, 'published-index', previous ? published : null);
     throw error;
   }
 
-  async function collect() {
-    const recent = await request(recentURL, options);
-    if (recent?.ok !== true || !Array.isArray(recent.tokens)) throw new LookupError('data', 'Invalid recent Forks listing.');
-    const candidates = new Set([OFFICIAL_CA]);
-    for (const item of [...previous.values(), ...recent.tokens, ...(indexEntries(local)?.values() ?? [])]) {
-      try {
-        const mint = parseToken(item?.mint);
-        if (mint) candidates.add(mint);
-      } catch { /* Invalid candidate addresses are never sent upstream. */ }
-    }
+  async function collect(recent, recentMints, recentFingerprint) {
+    const localMints = Array.from(indexEntries(local)?.keys() ?? []);
+    const candidates = new Set([OFFICIAL_CA, ...previous.keys(), ...recentMints, ...localMints]);
     const mints = [...candidates].slice(0, cap);
     const entries = [], failures = [];
     const verify = async mint => {
@@ -149,10 +174,10 @@ export async function refreshForksIndex({ path, local, allowDeployedFallback = f
             entries.push(entry);
             verified++;
           } else {
-            failures.push({ mint, reason: 'No exact forks-kind repository association', retained: false });
+            failures.push({ mint, reason: noAssociation, retained: false });
           }
         } catch (error) {
-          if (error.status === 403 || error.status === 429) stop = error;
+          if ([401, 403, 429].includes(error.status) || error.retryAfter) stop = error;
           const prior = previous.get(mint);
           if (prior) entries.push(prior);
           failures.push({ mint, reason: error.kind ?? 'unavailable', retained: Boolean(prior) });
@@ -168,7 +193,7 @@ export async function refreshForksIndex({ path, local, allowDeployedFallback = f
       schema: 2, checkedAt: new Date().toISOString(), complete: false,
       scope: 'Recent official listings and previous CA history. Retained records preserve their last verification time.',
       sources: [recentURL, `${forkAPI}/coin?mint={CA}`],
-      coverage: { recentCount: recent.tokens.length, candidateCount: candidates.size, attempted: mints.length,
+      coverage: { recentCount: recent.tokens.length, recentFingerprint, candidateCount: candidates.size, attempted: mints.length,
         verified, retained: entries.length - verified, cap, capped: candidates.size > cap, pagination: 'Unconfirmed' },
       warnings: [],
       failures, entries
@@ -178,7 +203,20 @@ export async function refreshForksIndex({ path, local, allowDeployedFallback = f
   let index, failure;
   let status = 'refreshed';
   try {
-    index = await collect();
+    const recent = await request(recentURL, options);
+    if (recent?.ok !== true || !Array.isArray(recent.tokens)) throw new LookupError('data', 'Invalid recent Forks listing.');
+    const recentMints = [...new Set(recent.tokens.map(candidateMint).filter(Boolean))];
+    if (recent.tokens.length && !recentMints.length) throw new LookupError('data', 'No valid mints in recent Forks listing.');
+    const recentFingerprint = createHash('sha256').update([...recentMints].sort().join('\n')).digest('hex');
+    const publishedHealth = summarizeIndexHealth(published);
+    if (scheduled && published.operation.outcome === 'refreshed' && published.coverage?.recentFingerprint === recentFingerprint &&
+        publishedHealth.counts.fresh === publishedHealth.entryCount && Array.isArray(published.failures) &&
+        published.failures.every(failure => failure?.reason === noAssociation)) {
+      const result = { status: 'unchanged', index: published, health: publishedHealth, freshlyVerified: 0, retainedCount: publishedHealth.entryCount };
+      warn({ event: 'index-result', status: result.status, health: result.health, freshlyVerified: 0, retainedCount: result.retainedCount });
+      return result;
+    }
+    index = await collect(recent, recentMints, recentFingerprint);
     if (!indexEntries(index)) throw new LookupError('verification', 'Generated index failed validation.');
   } catch (error) {
     failure = failed(error, 'forks-refresh', published);
@@ -188,15 +226,18 @@ export async function refreshForksIndex({ path, local, allowDeployedFallback = f
   }
 
   const at = new Date().toISOString(), retained = status === 'retained-published-index';
-  if (typeof runId === 'string' && /^[1-9]\d{0,19}$/.test(runId)) {
+  if (runNumber(runId) && !(scheduled && retained)) {
     index = { ...index, operation: { at, runId, indexCheckedAt: index.checkedAt,
-      outcome: retained ? 'retained' : 'refreshed', ...(failure ? { failure } : {}) } };
+      outcome: retained ? 'retained' : 'refreshed', ...(failure ? { failure } : {}),
+      ...(sourceRevision(sourceSha) ? { sourceSha } : {}), ...(runNumber(runAttempt) ? { runAttempt } : {}) } };
   }
   const health = summarizeIndexHealth(index, Date.parse(at));
   const freshlyVerified = retained ? 0 : index.coverage.verified;
   const retainedCount = retained ? health.entryCount : index.coverage.retained;
-  try { await writeIndex(path, index); }
-  catch (error) { failed(error, 'artifact-write', published); throw error; }
+  if (!(scheduled && retained)) {
+    try { await writeIndex(path, index); }
+    catch (error) { failed(error, 'artifact-write', published); throw error; }
+  }
   const result = { status, index, failure, health, freshlyVerified, retainedCount };
   warn({ event: 'index-result', status, failure, health, freshlyVerified, retainedCount });
   return result;

@@ -61,6 +61,28 @@ test('a single failed refresh and an unrelated workflow failure do not qualify',
   assert.equal(result.schedule.streak,1);
 });
 
+test('scheduled DNS failure counts even when deploy is skipped, and an unchanged probe cannot reset the streak', async () => {
+  const scheduled = upstream => ({ jobs: [
+    { id: 55, name: 'verify', conclusion: 'success', steps: [
+      { name: step, conclusion: 'skipped' },
+      { name: 'Check and prepare scheduled Forks index', conclusion: 'success' }
+    ] },
+    { name: 'forks-health', conclusion: upstream === 'failure' ? 'failure' : 'success',
+      steps: [{ name: 'Check upstream Forks refresh outcome', conclusion: upstream }] },
+    { name: 'deploy', conclusion: 'skipped' }
+  ] });
+  const priorFailure = run(16, now - 14*hour);
+  const { request } = observations({ runs: [oldRun, olderRun, priorFailure, previousSuccess],
+    runJobs: { 33: scheduled('skipped'), 22: scheduled('failure'), 16: scheduled('failure') } });
+  const result = await observeMonitor(request, now);
+  assert.equal(result.schedule.latest.refresh, 'not-run');
+  assert.equal(result.schedule.attempt.id, '22');
+  assert.equal(result.schedule.attempt.deploy, 'not-run');
+  assert.equal(result.schedule.attempt.failure.category, 'dns');
+  assert.equal(result.schedule.streak, 2);
+  assert.equal(result.activeFailure, true);
+});
+
 test('six-hour boundary and exact 48 hours are expiring; the next millisecond is expired',async()=>{
   for(const [age,state] of [[42-1/hour,'fresh'],[42,'expiring'],[48,'expiring'],[48+1/hour,'expired']]) {
     const {request}=observations({ snapshot:index(age),runs:[previousSuccess] });

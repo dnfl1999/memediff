@@ -64,6 +64,17 @@ test('records a failed refresh and a successful fallback deployment with the pri
   assert.deepEqual(reused.forks.failure,dns);
 });
 
+test('records a scheduled no-op independently of deploy and preserves the original verification time', () => {
+  const data = forkDiagnostic({ state: 'unchanged', at: refreshTime, health: retained, retained: 117 });
+  const value = record({ state: 'unchanged', data, stages: { verify: 'success', deploy: 'skipped', publicQA: 'skipped' } });
+  assert.equal(value.forks.state, 'unchanged');
+  assert.equal(value.forks.newlyVerified, 0);
+  assert.equal(value.forks.officialVerifiedAt, oldTime);
+  assert.equal(value.forks.failure, null);
+  assert.equal(value.stages.deploy, 'not-run');
+  assert.deepEqual(parseDiagnostic(JSON.stringify(value)), value);
+});
+
 test('timeout, HTTP 403/429/5xx and unknown prior records preserve only confirmed values', () => {
   const causes = [{ category:'timeout', codes:['UND_ERR_CONNECT_TIMEOUT'] },
     { category:'forbidden',status:403 }, { category:'rate-limit',status:429 }, { category:'http',status:503 }];

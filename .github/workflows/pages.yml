@@ -18,11 +18,12 @@ jobs:
     permissions:
       contents: read
     outputs:
-      forks_step_outcome: ${{ steps.forks_refresh.outcome }}
-      forks_state: ${{ steps.forks_refresh.outputs.state }}
-      forks_diagnostic: ${{ steps.forks_refresh.outputs.diagnostic }}
+      forks_step_outcome: ${{ github.event_name == 'schedule' && steps.forks_probe.outcome || steps.forks_refresh.outcome }}
+      forks_state: ${{ steps.forks_probe.outputs.state || steps.forks_refresh.outputs.state }}
+      forks_diagnostic: ${{ steps.forks_probe.outputs.diagnostic || steps.forks_refresh.outputs.diagnostic }}
       unit_qa: ${{ steps.qa.outputs.unit }}
       pre_deploy_qa: ${{ steps.qa.outputs.preDeploy }}
+      pages_artifact: ${{ steps.pages_artifact.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,23 +31,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
+          cache: ${{ github.event_name != 'schedule' && 'npm' || '' }}
+      - name: Check and prepare scheduled Forks index
+        id: forks_probe
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+        run: node scripts/update-forks-index.mjs "$RUNNER_TEMP/forks-index.json"
+        env:
+          ALLOW_DEPLOYED_FALLBACK: 'true'
       - run: npm ci
+        if: github.event_name != 'schedule'
       - name: Unit tests
         id: unit
+        if: github.event_name != 'schedule'
         run: |
           mkdir -p qa-results
           npm run test:qa
       - run: npm run build
+        if: github.event_name != 'schedule' || steps.forks_probe.outputs.state == 'refreshed'
       - run: npx playwright install --with-deps chromium
+        if: github.event_name != 'schedule'
       - name: Chromium desktop and mobile E2E (mock API)
         id: pre_deploy
+        if: github.event_name != 'schedule'
         run: npm run test:e2e
         env:
           QA_RUN: linux-build-mock
       - name: Collect pre-deployment QA diagnostics
         id: qa
-        if: always() && steps.unit.outcome != ''
+        if: always() && (github.event_name == 'schedule' || steps.unit.outcome != '')
         continue-on-error: true
         run: node scripts/collect-qa-diagnostic.mjs verify
         env:
@@ -54,18 +66,22 @@ jobs:
           QA_PREDEPLOY_OUTCOME: ${{ steps.pre_deploy.outcome }}
       - name: Prepare exact-mint index and report verification health
         id: forks_refresh
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event_name != 'schedule'
         run: node scripts/update-forks-index.mjs dist/data/forks-index.json
         env:
           ALLOW_DEPLOYED_FALLBACK: 'true'
+      - name: Add the verified scheduled index to the Pages build
+        if: steps.forks_probe.outputs.state == 'refreshed'
+        run: cp "$RUNNER_TEMP/forks-index.json" dist/data/forks-index.json
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && (steps.unit.outcome == 'success' || steps.unit.outcome == 'failure')
         with:
           name: browser-qa-build
           path: qa-results/
           retention-days: 14
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (steps.forks_refresh.outputs.state == 'refreshed' || steps.forks_refresh.outputs.state == 'retained')
+        id: pages_artifact
+        if: github.ref == 'refs/heads/main' && (steps.forks_probe.outputs.state == 'refreshed' || steps.forks_refresh.outputs.state == 'refreshed' || steps.forks_refresh.outputs.state == 'retained')
         with:
           path: dist
   forks-health:
@@ -81,13 +97,20 @@ jobs:
           FORKS_STATE: ${{ needs.verify.outputs.forks_state }}
         run: |
           if [ "$FORKS_STATE" = 'retained' ]; then
-            printf '%s\n' 'Forks refresh failed. Pages can publish the validated retained snapshot with its original expiry.' >> "$GITHUB_STEP_SUMMARY"
-            printf '%s\n' '::error title=Forks refresh failed::The Pages artifact uses previously verified records. See the preparation diagnostic.'
+            if [ "$GITHUB_EVENT_NAME" = 'schedule' ]; then
+              printf '%s\n' 'Forks refresh failed. The scheduled deployment was skipped and the public index kept its original expiry.' >> "$GITHUB_STEP_SUMMARY"
+            else
+              printf '%s\n' 'Forks refresh failed. Pages can publish the validated retained snapshot with its original expiry.' >> "$GITHUB_STEP_SUMMARY"
+            fi
+            printf '%s\n' '::error title=Forks refresh failed::The index remains based on prior verification. See the preparation diagnostic.'
             exit 1
           fi
           printf '%s\n' 'Forks upstream refresh confirmed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Record unchanged Forks candidates
+        if: needs.verify.outputs.forks_state == 'unchanged'
+        run: printf '%s\n' 'Existing verification is still current. Scheduled deployment and browser QA were skipped.' >> "$GITHUB_STEP_SUMMARY"
       - name: Reject unverified index preparation
-        if: needs.verify.outputs.forks_state != 'refreshed' && needs.verify.outputs.forks_state != 'retained'
+        if: needs.verify.outputs.forks_state != 'refreshed' && needs.verify.outputs.forks_state != 'retained' && needs.verify.outputs.forks_state != 'unchanged'
         run: |
           printf '%s\n' '::error title=Forks preparation failed::Pages needs a validated index before deployment.'
           exit 1
@@ -140,7 +163,7 @@ jobs:
             printf '::warning::%s\n' "$message"
           fi
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (needs.verify.outputs.forks_state == 'refreshed' || needs.verify.outputs.forks_state == 'retained')
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.verify.outputs.pages_artifact == 'success'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -170,31 +193,38 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
+          cache: ${{ github.event_name != 'schedule' && 'npm' || '' }}
+      - name: Verify the scheduled public index
+        if: github.event_name == 'schedule'
+        run: node scripts/check-published-forks-index.mjs
       - run: npm ci
+        if: github.event_name != 'schedule'
       - run: npx playwright install --with-deps chromium
+        if: github.event_name != 'schedule'
       - name: Public Pages desktop and mobile E2E (mock API)
         id: public_mock
+        if: github.event_name != 'schedule'
         run: npm run test:e2e
         env:
           E2E_BASE_URL: https://dnfl1999.github.io/memediff/
           QA_RUN: linux-public-mock
       - name: Public Pages real GitHub API and downloads (no retries)
         id: public_live
+        if: github.event_name != 'schedule'
         run: npm run test:e2e:live
         env:
           E2E_BASE_URL: https://dnfl1999.github.io/memediff/
           QA_RUN: linux-public-live
       - name: Collect public QA diagnostics
         id: qa
-        if: always() && steps.public_mock.outcome != ''
+        if: always() && (github.event_name == 'schedule' || steps.public_mock.outcome != '')
         continue-on-error: true
         run: node scripts/collect-qa-diagnostic.mjs publicQA
         env:
           QA_PUBLICMOCK_OUTCOME: ${{ steps.public_mock.outcome }}
           QA_PUBLICLIVE_OUTCOME: ${{ steps.public_live.outcome }}
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name != 'schedule'
         with:
           name: browser-qa-public
           path: qa-results/
