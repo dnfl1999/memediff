@@ -1,6 +1,6 @@
 import { DAY, inWindow, isGitBranch, parseRepo, utcMillis } from './core.js';
-import { dailyCommitRate, hasActivityObservation, rateDifference, rollingActivity } from './activity-rate.js';
-import { releaseSource } from './period-evidence.js';
+import { dailyCommitRate, dailyRateLabel, hasActivityObservation, rateDifference, rollingActivity } from './activity-rate.js';
+import { observedCount, releaseSource } from './period-evidence.js';
 import { commitSource } from './sha-explorer.js';
 
 export const WATCHLIST_KEY = 'memediff:watchlist:v1';
@@ -67,6 +67,47 @@ export function summarizeSavedWeeks(observations) {
     else totals.unknown++;
   }
   return totals;
+}
+
+function coveredCount(count, complete) {
+  return `${observedCount(measurement(count, complete), complete)} (${complete ? 'complete' : 'incomplete'})`;
+}
+
+export function exportWatchlistWeeklySummary(storage) {
+  const entries = readWatchlist(storage);
+  const weeks = entries.map(({ last }) => savedWatchlistObservation(last)).filter(last => last?.week);
+  if (!weeks.length) return null;
+  const lines = [
+    'MemeDiff saved Watchlist weekly summary',
+    'Each project uses its own saved UTC window. An “observed” count with incomplete collection is a lower bound.',
+    `Projects without saved weeks omitted: ${entries.length - weeks.length}`
+  ];
+  for (const { repo, branch, observedAt, week, change, commitsComplete, releasesComplete } of weeks) {
+    const duration = utcMillis(observedAt) - utcMillis(week.since);
+    const rate = dailyCommitRate(week.commits, duration, commitsComplete);
+    lines.push(
+      '',
+      `${repo} · ${branch ?? 'No default branch'}`,
+      `UTC window: ${week.since} through ${observedAt}`,
+      `Commits: ${coveredCount(week.commits, commitsComplete)}`,
+      `Public releases: ${coveredCount(week.releases, releasesComplete)}`,
+      `Daily commit rate: ${dailyRateLabel(rate)}`
+    );
+    if (week.rateDelta !== null) {
+      lines.push(`Daily rate change from the saved week ending ${change.previousAt}: ${dailyRateLabel(week.rateDelta, true)}`);
+    }
+    if (week.commit) lines.push(`Observed commit: ${week.commit}`);
+    if (week.release) lines.push(`Observed release: ${week.release}`);
+    if (change?.differentSource) {
+      lines.push(`Change since ${change.previousAt}: Unknown (default branch or repository changed)`);
+    } else if (change) {
+      lines.push(
+        `Since previous observation at ${change.previousAt}: ${coveredCount(change.commits, change.commitsComplete)} commits · ${coveredCount(change.releases, change.releasesComplete)} public releases`
+      );
+      if (change.clipped) lines.push('Earlier dates are outside the current collection.');
+    }
+  }
+  return lines.join('\n') + '\n';
 }
 
 export function readWatchlist(storage) {

@@ -3,7 +3,7 @@ import { dailyCommitRate, dailyRateLabel } from './activity-rate.js';
 import { observedCount } from './period-evidence.js';
 import { el, link } from './report-dom.js';
 import { downloadBlob } from './download.js';
-import { addWatchedRepo, exportWatchlist, importWatchlist, MAX_WATCHLIST_BACKUP_BYTES, readWatchlist,
+import { addWatchedRepo, exportWatchlist, exportWatchlistWeeklySummary, importWatchlist, MAX_WATCHLIST_BACKUP_BYTES, readWatchlist,
   recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, summarizeSavedWeeks, WATCHLIST_KEY } from './watchlist.js';
 
 function activity(entry) {
@@ -20,6 +20,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
   const list = root.querySelector('ul');
   const weeklySummary = root.querySelector('#watchlist-weekly-summary');
   const weeklyCounts = weeklySummary.querySelector('p');
+  const weeklyDownload = weeklySummary.querySelector('#watchlist-weekly-download');
   const backup = root.querySelector('#watchlist-export');
   const restore = root.querySelector('#watchlist-import');
   const backupFile = root.querySelector('#watchlist-file');
@@ -56,6 +57,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
       const observations = entries.map(({ repo, last: stored }) => ({ repo, stored, last: savedWatchlistObservation(stored) }));
       const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations.map(({ last }) => last));
       weeklySummary.hidden = observations.length === 0;
+      if (weeklyDownload) weeklyDownload.disabled = observations.length === missing;
       weeklyCounts.textContent = `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity · ${missing} without a saved week. Each project uses its own saved UTC window.`;
       list.replaceChildren(...observations.map(watchedItem));
       if (!entries.length) list.append(el('li', 'Your watchlist is empty.', 'small'));
@@ -63,6 +65,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     } catch {
       weeklySummary.hidden = true;
       weeklyCounts.textContent = '';
+      if (weeklyDownload) weeklyDownload.disabled = true;
       list.replaceChildren();
       if (backup) backup.disabled = true;
       say('Could not read the watchlist in this browser.', true);
@@ -180,6 +183,22 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     root.open = true;
     await add(current.repo, current);
     status.focus();
+  });
+
+  weeklyDownload?.addEventListener('click', () => {
+    try {
+      const summary = exportWatchlistWeeklySummary(localStorage);
+      if (!summary) {
+        render();
+        say('No saved weekly observations to download.', true);
+        return;
+      }
+      const blob = new Blob([summary], { type: 'text/plain;charset=utf-8' });
+      downloadBlob(blob, 'memediff-watchlist-weekly.txt', { trackReport: false });
+      say('Weekly summary download requested.');
+    } catch {
+      say('Could not download the weekly summary in this browser.', true);
+    }
   });
 
   backup?.addEventListener('click', () => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DAY, summarize } from '../src/core.js';
-import { addWatchedRepo, exportWatchlist, importWatchlist, MAX_WATCHLIST,
+import { addWatchedRepo, exportWatchlist, exportWatchlistWeeklySummary, importWatchlist, MAX_WATCHLIST,
   readWatchlist, recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, summarizeSavedWeeks, WATCHLIST_KEY } from '../src/watchlist.js';
 
 const repo = 'fixture/project';
@@ -139,6 +139,31 @@ test('weekly summary separates observed activity, complete zeros, incomplete val
     savedWatchlistObservation(readWatchlist(local)[0].last),
     { ...legacy, week: null }
   ]), { active: 1, quiet: 1, unknown: 1, missing: 2 });
+});
+
+test('weekly download preserves separate UTC windows, coverage, changes and source links', () => {
+  const local = storage();
+  const other = 'fixture/quiet';
+  addWatchedRepo(local, 'fixture/no-observation');
+  assert.equal(exportWatchlistWeeklySummary(local), null);
+  addWatchedRepo(local, repo, report(first));
+  addWatchedRepo(local, other, { ...report(first + DAY), repo: other });
+  const later = first + 31 * DAY;
+  recordWatchedObservation(local, repo, report(later, { commits: [later], releases: [later], complete: false }));
+  const before = local.getItem(WATCHLIST_KEY);
+  const content = exportWatchlistWeeklySummary(local);
+  assert.ok(content.includes('Projects without saved weeks omitted: 1'));
+  assert.ok(!content.includes('fixture/no-observation'));
+  assert.ok(content.includes(`UTC window: ${iso(later - 7 * DAY)} through ${iso(later)}`));
+  assert.ok(content.includes(`UTC window: ${iso(first - 6 * DAY)} through ${iso(first + DAY)}`));
+  assert.ok(content.includes('Commits: 1 observed (incomplete)'));
+  assert.ok(content.includes('Commits: 0 (complete)'));
+  assert.ok(content.includes('Daily commit rate: Unknown'));
+  assert.ok(content.includes(`Since previous observation at ${iso(first)}: 1 observed (incomplete) commits · 1 observed (incomplete) public releases`));
+  assert.ok(content.includes('Earlier dates are outside the current collection.'));
+  assert.ok(content.includes(`Observed commit: https://github.com/${repo}/commit/${'1'.padStart(40, '0')}`));
+  assert.ok(content.includes(`Observed release: https://github.com/${repo}/releases/tag/v1`));
+  assert.equal(local.getItem(WATCHLIST_KEY), before);
 });
 
 test('a confirmed repository rename merges aliases without discarding the previous observation', () => {

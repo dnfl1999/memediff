@@ -30,6 +30,15 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
   const latestRelease = watch.getByRole('link', { name: 'Fixture v1' });
   await expect(latestRelease).toHaveAttribute('href', 'https://github.com/fixture/project/releases/tag/v1');
   await expect(watch.getByText(/Latest observed public release/)).toContainText('Prerelease');
+  const weeklyDownload = page.waitForEvent('download');
+  await watch.getByRole('button', { name: 'Download weekly summary' }).click();
+  const summaryFile = await weeklyDownload;
+  expect(summaryFile.suggestedFilename()).toBe('memediff-watchlist-weekly.txt');
+  const summary = await readFile(await summaryFile.path(), 'utf8');
+  expect(summary).toContain(`${repo} · main`);
+  expect(summary).toMatch(/UTC window: \S+Z through \S+Z/);
+  expect(summary).toContain('Public releases: 1 (complete)');
+  expect(summary).toContain('Observed release: https://github.com/fixture/project/releases/tag/v1');
 
   await watch.getByRole('button', { name: `Compare ${repo}`, exact: true }).click();
   await expect(page.locator('#project-a')).toHaveValue(repo);
@@ -82,6 +91,7 @@ test('watchlist backups merge and the bookmark opens entries without sending req
   await expect(savedRepo).toBeVisible();
   await expect(watch.getByRole('link', { name: repo })).toHaveCount(1);
   await expect(watch.getByRole('region', { name: 'Saved weekly summary' })).toContainText('2 without a saved week');
+  await expect(watch.getByRole('button', { name: 'Download weekly summary' })).toBeDisabled();
 
   const comparison = page.locator('#compare-projects');
   const picker = comparison.getByLabel('Repository B from Watchlist');
@@ -107,6 +117,19 @@ test('watchlist backups merge and the bookmark opens entries without sending req
   await expect(manualB).toHaveValue('manual/choice');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(github).toEqual([]);
+});
+
+test('cached markup without the weekly download still supports the watchlist', async ({ page, baseURL }) => {
+  await page.route(baseURL, async route => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace(/<button id="watchlist-weekly-download"[^>]*>[^<]+<\/button>/, '');
+    await route.fulfill({ response, body: html });
+  });
+  await page.goto('./');
+  const watch = await add(page);
+  await expect(watch.getByRole('button', { name: 'Download weekly summary' })).toHaveCount(0);
+  await expect(watch.getByRole('status')).toHaveText(`Added ${repo}.`);
+  await expect(watch.getByRole('button', { name: 'Export watchlist' })).toBeEnabled();
 });
 
 test('tabs serialize concurrent changes to the same watchlist', async ({ page }) => {
