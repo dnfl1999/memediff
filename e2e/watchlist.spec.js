@@ -50,9 +50,22 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
   await expect(page.locator('#project-b')).toBeFocused();
 
   await page.locator('#repo').fill('different/repository');
-  await reportActions.getByRole('button', { name: 'Share link' }).click();
-  await expect(page.locator('#repo')).toHaveValue(repo);
-  await expect(page.locator('#copy-repo-link')).toBeFocused();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async data => { window.reportShareRequest = data; } });
+  });
+  await reportActions.getByRole('button', { name: 'Copy repository link' }).click();
+  const reportLink = page.locator('#report-link');
+  const expectedLink = `https://dnfl1999.github.io/memediff/?repo=${encodeURIComponent(repo)}`;
+  await expect(reportLink).toHaveValue(expectedLink);
+  await expect(reportLink).toBeFocused();
+  await expect(page.locator('#report-share-status')).toContainText('Clipboard unavailable');
+  await reportActions.getByRole('button', { name: 'Share repository', exact: true }).click();
+  await expect(page.locator('#report-share-status')).toContainText('Share request handed to your device');
+  expect(await page.evaluate(() => window.reportShareRequest)).toEqual({ url: expectedLink });
+  await expect(page.locator('#repo')).toHaveValue('different/repository');
+  await expect(page.locator('#repo-share')).not.toHaveAttribute('open');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(api.requests).toEqual(before);
 });
@@ -119,10 +132,14 @@ test('watchlist backups merge and the bookmark opens entries without sending req
   expect(github).toEqual([]);
 });
 
-test('cached markup without the weekly download still supports the watchlist', async ({ page, baseURL }) => {
+test('cached markup supports the watchlist and original report share controls', async ({ page, baseURL }) => {
+  await mockGitHub(page);
   await page.route(baseURL, async route => {
     const response = await route.fetch();
-    const html = (await response.text()).replace(/<button id="watchlist-weekly-download"[^>]*>[^<]+<\/button>/, '');
+    const html = (await response.text())
+      .replace(/<button id="watchlist-weekly-download"[^>]*>[^<]+<\/button>/, '')
+      .replace(/<button id="native-report-share"[^>]*>[^<]+<\/button>/, '')
+      .replace(/(<button id="share-current"[^>]*>)Copy repository link/, '$1Share link');
     await route.fulfill({ response, body: html });
   });
   await page.goto('./');
@@ -130,6 +147,9 @@ test('cached markup without the weekly download still supports the watchlist', a
   await expect(watch.getByRole('button', { name: 'Download weekly summary' })).toHaveCount(0);
   await expect(watch.getByRole('status')).toHaveText(`Added ${repo}.`);
   await expect(watch.getByRole('button', { name: 'Export watchlist' })).toBeEnabled();
+  await analyze(page);
+  await page.getByRole('button', { name: 'Share link', exact: true }).click();
+  await expect(page.locator('#copy-repo-link')).toBeFocused();
 });
 
 test('watchlist shows stale and incomplete observations without fetching', async ({ page }, info) => {

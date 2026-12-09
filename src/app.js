@@ -14,9 +14,11 @@ import { dailyActivityBuckets, dailyRateLabel, hasActivityObservation, rateDiffe
 import { observedDuration, releaseSource } from './period-evidence.js';
 import { bindWatchlist } from './watchlist-ui.js';
 import { bindProjectComparison } from './project-comparison-ui.js';
+import * as shareUI from './share-ui.js';
 const $ = id => document.getElementById(id);
 const setPeriodReport = bindPeriodComparison($('period-comparison'));
 let report = null, comparison = null, days = 30, controller = null;
+const reportShare = shareUI.bindReportShare?.(() => report);
 let previousSnapshot = null;
 let externalLock = false;
 let importCandidate = null, importGeneration = 0;
@@ -200,7 +202,16 @@ function render() {
   $('coverage').textContent = `${report.methodology} Commit collection: ${report.coverage.commits ? 'complete' : 'incomplete'}, Release collection: ${report.coverage.releases ? 'complete' : 'incomplete'}. API requests remaining: ${report.remaining ?? 'unknown'}.`;
   $('sources').replaceChildren(...report.evidence.map(url => { const li = el('li'); li.append(link(url, url)); return li; }));
 }
-export function clearReport() { resetImport(); report = null; setPeriodReport(null); setComparison(); $('comparison').replaceChildren(); $('report').hidden = true; $('empty').hidden = true; }
+export function clearReport() {
+  resetImport();
+  report = null;
+  reportShare?.reset();
+  setPeriodReport(null);
+  setComparison();
+  $('comparison').replaceChildren();
+  $('report').hidden = true;
+  $('empty').hidden = true;
+}
 export function cancelAnalysis() { controller?.abort(); }
 function presentReport(snapshot) {
   report = snapshot;
@@ -237,14 +248,17 @@ function openProjectComparison(repo) {
 $('compare-current')?.addEventListener('click', () => {
   if (report) openProjectComparison(report.repo);
 });
-$('share-current')?.addEventListener('click', () => {
-  if (!report || externalLock || controller) return;
-  const input = $('repo');
-  input.value = report.repo;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  $('repo-share').open = true;
-  $('copy-repo-link').focus();
-});
+if (!reportShare) {
+  // Support a cached homepage without the report-local share controls.
+  $('share-current')?.addEventListener('click', () => {
+    if (!report || externalLock || controller) return;
+    const input = $('repo');
+    input.value = report.repo;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    $('repo-share').open = true;
+    $('copy-repo-link').focus();
+  });
+}
 export async function analyzeRepository(repoInput, tokenInput = '', { trackDirect = false, reuseRepositoryMetadata = false } = {}) {
   let repo, token;
   try { repo = parseRepo(repoInput); token = parseToken(tokenInput); } catch(e) { status(e.message, true); return false; }

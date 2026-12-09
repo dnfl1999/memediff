@@ -88,6 +88,21 @@ function bindShare({inputs, copyButton, shareButton, fallback, field, status, ma
   return {reset, message};
 }
 
+export function bindReportShare(currentReport) {
+  const copyButton = $('share-current');
+  const shareButton = $('native-report-share');
+  const fallback = $('report-share-fallback');
+  const field = $('report-link');
+  const status = $('report-share-status');
+  if (![copyButton, shareButton, fallback, field, status].every(Boolean)) return null;
+  return bindShare({
+    inputs: [], copyButton, shareButton, fallback, field, status,
+    makeLink: () => repositoryLink(currentReport()?.repo),
+    instructions: '',
+    copied: 'Repository link copied.'
+  });
+}
+
 const tokenInput = $('token-ca');
 function tokenContext() {
   $('share-context').textContent = tokenInput.value.trim() === OFFICIAL_CA
