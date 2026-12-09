@@ -132,6 +132,44 @@ test('cached markup without the weekly download still supports the watchlist', a
   await expect(watch.getByRole('button', { name: 'Export watchlist' })).toBeEnabled();
 });
 
+test('watchlist shows stale and incomplete observations without fetching', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await page.clock.setFixedTime(base);
+  await page.addInitScript(({ now, day }) => {
+    const observation = (repo, end, complete) => ({
+      repo,
+      last: {
+        repo, branch: 'main', observedAt: new Date(end).toISOString(), commits: 0, releases: 0,
+        commitsComplete: complete, releasesComplete: true,
+        week: { since: new Date(end - 7 * day).toISOString(), commits: 0, releases: 0 }
+      }
+    });
+    localStorage.setItem('memediff:watchlist:v1', JSON.stringify([
+      observation('fixture/stale', now - 7 * day - 1, false),
+      observation('fixture/current', now - 7 * day, true)
+    ]));
+  }, { now: base, day });
+  await page.goto('./#watchlist');
+  const watch = page.locator('#watchlist');
+  const rows = watch.getByRole('listitem');
+  const stale = rows.filter({ has: page.getByRole('heading', { name: 'fixture/stale' }) });
+  const current = rows.filter({ has: page.getByRole('heading', { name: 'fixture/current' }) });
+  await expect(watch.getByRole('region', { name: 'Saved weekly summary' })).toContainText('Saved observations older than 7 days: 1.');
+  await expect(stale).toContainText('Observation older than 7 days · Incomplete commit collection');
+  await expect(stale).toContainText('Saved 7-day observation · Unknown commits · 0 public releases');
+  await expect(current).toContainText('Saved 7-day observation · 0 commits · 0 public releases');
+  await expect(current).not.toContainText('Observation older than 7 days');
+
+  const requested = page.waitForEvent('download');
+  await watch.getByRole('button', { name: 'Download weekly summary' }).click();
+  const download = await requested;
+  const summary = await readFile(await download.path(), 'utf8');
+  expect(summary).toContain('Commits: Unknown (incomplete)');
+  expect(summary.match(/Observation older than 7 days when downloaded\./g)).toHaveLength(1);
+  expect(api.requests).toEqual([]);
+});
+
 test('tabs serialize concurrent changes to the same watchlist', async ({ page }) => {
   const second = await page.context().newPage();
   await Promise.all([page.goto('./'), second.goto('./')]);

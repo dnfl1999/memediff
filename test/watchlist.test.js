@@ -151,7 +151,7 @@ test('weekly download preserves separate UTC windows, coverage, changes and sour
   const later = first + 31 * DAY;
   recordWatchedObservation(local, repo, report(later, { commits: [later], releases: [later], complete: false }));
   const before = local.getItem(WATCHLIST_KEY);
-  const content = exportWatchlistWeeklySummary(local);
+  const content = exportWatchlistWeeklySummary(local, later);
   assert.ok(content.includes('Projects without saved weeks omitted: 1'));
   assert.ok(!content.includes('fixture/no-observation'));
   assert.ok(content.includes(`UTC window: ${iso(later - 7 * DAY)} through ${iso(later)}`));
@@ -164,6 +164,25 @@ test('weekly download preserves separate UTC windows, coverage, changes and sour
   assert.ok(content.includes(`Observed commit: https://github.com/${repo}/commit/${'1'.padStart(40, '0')}`));
   assert.ok(content.includes(`Observed release: https://github.com/${repo}/releases/tag/v1`));
   assert.equal(local.getItem(WATCHLIST_KEY), before);
+});
+
+test('weekly download flags older observations and excludes unrelated private fields', () => {
+  const local = storage();
+  const boundary = first + 7 * DAY;
+  const snapshot = report(first, { commits: [first], releases: [first] });
+  addWatchedRepo(local, repo, { ...snapshot, token: 'private-token-fixture' });
+  const entries = readWatchlist(local);
+  const last = entries[0].last;
+  last.email = 'private-address@example.com';
+  last.week.release = `https://github.com/${repo}/releases/tag/v1?access_token=fixture`;
+  local.setItem(WATCHLIST_KEY, JSON.stringify(entries));
+
+  const atBoundary = exportWatchlistWeeklySummary(local, boundary);
+  const afterBoundary = exportWatchlistWeeklySummary(local, boundary + 1);
+  assert.doesNotMatch(atBoundary, /Observation older than 7 days/);
+  assert.match(afterBoundary, /Observation older than 7 days when downloaded/);
+  assert.doesNotMatch(afterBoundary, /private-token-fixture|private-address@example\.com|access_token|Observed release:/);
+  assert.ok(afterBoundary.includes(`Observed commit: https://github.com/${repo}/commit/${snapshot.commits[0].sha}`));
 });
 
 test('a confirmed repository rename merges aliases without discarding the previous observation', () => {

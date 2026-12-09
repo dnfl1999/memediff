@@ -3,12 +3,14 @@ import { dailyCommitRate, dailyRateLabel } from './activity-rate.js';
 import { observedCount } from './period-evidence.js';
 import { el, link } from './report-dom.js';
 import { downloadBlob } from './download.js';
-import { addWatchedRepo, exportWatchlist, exportWatchlistWeeklySummary, importWatchlist, MAX_WATCHLIST_BACKUP_BYTES, readWatchlist,
-  recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, summarizeSavedWeeks, WATCHLIST_KEY } from './watchlist.js';
+import { addWatchedRepo, exportWatchlist, exportWatchlistWeeklySummary, importWatchlist, isStaleWatchlistObservation,
+  MAX_WATCHLIST_BACKUP_BYTES, readWatchlist, recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation,
+  summarizeSavedWeeks, WATCHLIST_KEY } from './watchlist.js';
 
 function activity(entry) {
-  const commits = `${observedCount(entry.commits, entry.commitsComplete)} ${entry.commits === 1 ? 'commit' : 'commits'}`;
-  const releases = `${observedCount(entry.releases, entry.releasesComplete)} public ${entry.releases === 1 ? 'release' : 'releases'}`;
+  const count = (value, complete) => observedCount(complete || value > 0 ? value : null, complete);
+  const commits = `${count(entry.commits, entry.commitsComplete)} ${entry.commits === 1 ? 'commit' : 'commits'}`;
+  const releases = `${count(entry.releases, entry.releasesComplete)} public ${entry.releases === 1 ? 'release' : 'releases'}`;
   return `${commits} · ${releases}`;
 }
 
@@ -54,11 +56,17 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     if (!root.open) return;
     try {
       const entries = readWatchlist(localStorage);
-      const observations = entries.map(({ repo, last: stored }) => ({ repo, stored, last: savedWatchlistObservation(stored) }));
+      const now = Date.now();
+      const observations = entries.map(({ repo, last: stored }) => {
+        const last = savedWatchlistObservation(stored);
+        return { repo, stored, last, stale: isStaleWatchlistObservation(last, now) };
+      });
       const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations.map(({ last }) => last));
+      const staleCount = observations.filter(({ stale }) => stale).length;
       weeklySummary.hidden = observations.length === 0;
       if (weeklyDownload) weeklyDownload.disabled = observations.length === missing;
       weeklyCounts.textContent = `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity · ${missing} without a saved week. Each project uses its own saved UTC window.`;
+      if (staleCount) weeklyCounts.textContent += ` Saved observations older than 7 days: ${staleCount}.`;
       list.replaceChildren(...observations.map(watchedItem));
       if (!entries.length) list.append(el('li', 'Your watchlist is empty.', 'small'));
       if (backup) backup.disabled = !entries.length;
@@ -72,13 +80,19 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     }
   }
 
-  function watchedItem({ repo, stored, last }) {
+  function watchedItem({ repo, stored, last, stale }) {
     const item = el('li');
     const name = el('h3');
     name.append(link(repo, `https://github.com/${repo}`));
     item.append(name);
     if (last) {
       item.append(el('p', `Last analyzed ${formatDate(last.observedAt)} · ${last.branch || 'No default branch'}`, 'small'));
+      const limitations = [
+        stale ? 'Observation older than 7 days' : '',
+        last.commitsComplete ? '' : 'Incomplete commit collection',
+        last.releasesComplete ? '' : 'Incomplete release collection'
+      ].filter(Boolean);
+      if (limitations.length) item.append(el('p', limitations.join(' · '), 'small'));
       if (last.week) {
         const week = last.week;
         const duration = Date.parse(last.observedAt) - Date.parse(week.since);
@@ -100,7 +114,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
         const { date, name, url, prerelease } = last.latestRelease;
         const release = el('p', 'Latest observed public release · ', 'small');
         release.append(link(name || 'Open release', url), document.createTextNode(
-          ` · ${formatDate(date)}${prerelease ? ' · Prerelease' : ''}${last.releasesComplete ? '' : ' · Incomplete release collection'}`));
+          ` · ${formatDate(date)}${prerelease ? ' · Prerelease' : ''}`));
         item.append(release);
       } else if (!last.releasesComplete || last.releases > 0) {
         item.append(el('p', 'Latest release details unavailable in this saved observation.', 'small'));

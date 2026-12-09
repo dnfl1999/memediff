@@ -69,11 +69,15 @@ export function summarizeSavedWeeks(observations) {
   return totals;
 }
 
+export function isStaleWatchlistObservation(observation, now) {
+  return now - utcMillis(observation?.observedAt) > 7 * DAY;
+}
+
 function coveredCount(count, complete) {
   return `${observedCount(measurement(count, complete), complete)} (${complete ? 'complete' : 'incomplete'})`;
 }
 
-export function exportWatchlistWeeklySummary(storage) {
+export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
   const entries = readWatchlist(storage);
   const weeks = entries.map(({ last }) => savedWatchlistObservation(last)).filter(last => last?.week);
   if (!weeks.length) return null;
@@ -82,7 +86,8 @@ export function exportWatchlistWeeklySummary(storage) {
     'Each project uses its own saved UTC window. An “observed” count with incomplete collection is a lower bound.',
     `Projects without saved weeks omitted: ${entries.length - weeks.length}`
   ];
-  for (const { repo, branch, observedAt, week, change, commitsComplete, releasesComplete } of weeks) {
+  for (const observation of weeks) {
+    const { repo, branch, observedAt, week, change, commitsComplete, releasesComplete } = observation;
     const duration = utcMillis(observedAt) - utcMillis(week.since);
     const rate = dailyCommitRate(week.commits, duration, commitsComplete);
     lines.push(
@@ -93,6 +98,7 @@ export function exportWatchlistWeeklySummary(storage) {
       `Public releases: ${coveredCount(week.releases, releasesComplete)}`,
       `Daily commit rate: ${dailyRateLabel(rate)}`
     );
+    if (isStaleWatchlistObservation(observation, now)) lines.push('Observation older than 7 days when downloaded.');
     if (week.rateDelta !== null) {
       lines.push(`Daily rate change from the saved week ending ${change.previousAt}: ${dailyRateLabel(week.rateDelta, true)}`);
     }
