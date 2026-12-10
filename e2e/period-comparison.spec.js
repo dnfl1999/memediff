@@ -147,6 +147,7 @@ test('disables dirty or canceled exports and rejects a late or failed PNG encode
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(before);
 
   await png.click();
+  await page.evaluate(() => { window.canceledPeriodPNG = window.finishPeriodPNG; });
   diagnostics.allowApiAbort = true;
   let requested = false;
   let releaseRoute;
@@ -161,11 +162,22 @@ test('disables dirty or canceled exports and rejects a late or failed PNG encode
     await page.locator('#analyze').click();
     await expect.poll(() => requested).toBe(true);
     await expect(json).toBeDisabled();
+    await expect(png).toBeDisabled();
     await page.locator('#cancel').click();
     await expect(page.locator('#analyze')).toBeEnabled();
-    await page.evaluate(() => window.finishPeriodPNG(new Blob(['canceled'])));
+    await expect(page.locator('#report-result-status')).toHaveText('Previous result — fixture/project');
+    await expect(date).toHaveValue('2024-03-02');
+    await expect(json).toBeEnabled();
+    await expect(png).toBeEnabled();
+    await png.click();
+    await page.evaluate(() => window.canceledPeriodPNG(new Blob(['canceled'])));
     expect(await page.evaluate(() => window.periodDownloads)).toEqual([]);
-    await expect(page.locator('#report')).toBeHidden();
+    await expect(png).toBeDisabled();
+    await page.evaluate(() => window.finishPeriodPNG(new Blob(['fresh'])));
+    await expect(png).toBeEnabled();
+    expect(await page.evaluate(() => window.periodDownloads)).toEqual([
+      expect.stringMatching(/^memediff-period-comparison-.+\.png$/)
+    ]);
   } finally {
     releaseRoute();
   }
@@ -174,4 +186,38 @@ test('disables dirty or canceled exports and rejects a late or failed PNG encode
   await expect(png).toBeEnabled();
   await expect(date).toHaveValue('2024-03-01');
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(before);
+});
+
+test('an older cached period controller still blocks exports during a replacement analysis', async ({ page, diagnostics }) => {
+  diagnostics.allowApiAbort = true;
+  await mockGitHub(page, { now });
+  await page.clock.setFixedTime(now);
+  await page.route('**/src/period-comparison-ui.js', async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('setReport.setExportBlocked =', 'const unusedExportGuard =');
+    await route.fulfill({ response, body });
+  });
+  const held = Promise.withResolvers();
+  await page.route('https://api.github.com/repos/fixture/held', async route => {
+    await held.promise;
+    await route.abort().catch(() => {});
+  });
+  await page.goto('./');
+  await analyze(page);
+  const json = page.locator('#period-export-json'), png = page.locator('#period-export-png');
+  await expect(json).toBeEnabled();
+  try {
+    await page.locator('#repo').fill('fixture/held');
+    await page.locator('#analyze').click();
+    await expect(page.locator('#cancel')).toBeVisible();
+    await expect(json).toBeDisabled();
+    await expect(png).toBeDisabled();
+    await page.locator('#cancel').click();
+    await expect(page.locator('#analyze')).toBeEnabled();
+    await expect(page.locator('#report-result-status')).toHaveText('Previous result — fixture/project');
+    await expect(json).toBeEnabled();
+    await expect(png).toBeEnabled();
+  } finally {
+    held.resolve();
+  }
 });

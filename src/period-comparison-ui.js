@@ -17,10 +17,10 @@ export function bindPeriodComparison(root) {
   const json = root.querySelector('#period-export-json');
   const png = root.querySelector('#period-export-png');
   const exportStatus = root.querySelector('#period-export-status');
-  let report, applied = null, pngPending = null;
+  let report, applied = null, pngPending = null, exportBlocked = false;
   const input = (key, field) => form.querySelector(`#period-${key}-${field}`);
   const readDates = () => Object.fromEntries(periods.map(key => [key, { start: input(key, 'start').value, end: input(key, 'end').value }]));
-  const current = snapshot => Boolean(snapshot && applied === snapshot && periods.every(key =>
+  const current = snapshot => Boolean(!exportBlocked && snapshot && applied === snapshot && periods.every(key =>
     ['start', 'end'].every(field => snapshot.dates[key][field] === input(key, field).value)));
   function say(text, error = false) {
     status.textContent = text;
@@ -33,7 +33,7 @@ export function bindPeriodComparison(root) {
   }
   function syncButtons() {
     if (json) json.disabled = !current(applied);
-    if (png) png.disabled = !current(applied) || pngPending === applied;
+    if (png) png.disabled = !current(applied) || pngPending?.snapshot === applied;
   }
   function setApplied(snapshot) {
     applied = snapshot;
@@ -70,12 +70,13 @@ export function bindPeriodComparison(root) {
   });
   png?.addEventListener('click', () => {
     const snapshot = applied;
-    if (!current(snapshot) || pngPending === snapshot) { syncButtons(); return; }
-    pngPending = snapshot;
+    if (!current(snapshot) || pngPending?.snapshot === snapshot) { syncButtons(); return; }
+    const attempt = { snapshot };
+    pngPending = attempt;
     syncButtons();
     exportMessage('Creating comparison PNG…');
     function finish(blob) {
-      if (pngPending !== snapshot) return;
+      if (pngPending !== attempt) return;
       pngPending = null;
       syncButtons();
       if (!current(snapshot)) return;
@@ -113,7 +114,7 @@ export function bindPeriodComparison(root) {
   }
   form.addEventListener('input', markDirty);
   form.addEventListener('change', markDirty);
-  return next => {
+  function setReport(next) {
     report = next;
     setApplied(null);
     results.hidden = true;
@@ -144,5 +145,15 @@ export function bindPeriodComparison(root) {
     }
     form.querySelector('button').disabled = false;
     compare(false);
+  }
+
+  setReport.setExportBlocked = blocked => {
+    exportBlocked = blocked;
+    if (blocked && pngPending) {
+      pngPending = null;
+      exportMessage('Comparison PNG canceled when the new analysis started.');
+    }
+    syncButtons();
   };
+  return setReport;
 }

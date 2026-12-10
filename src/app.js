@@ -287,6 +287,10 @@ export function clearReport() {
   $('empty').hidden = true;
 }
 export function cancelAnalysis() { controller?.abort(); }
+function blockPeriodExports(blocked) {
+  if (setPeriodReport.setExportBlocked) setPeriodReport.setExportBlocked(blocked);
+  else setPeriodReport(blocked ? null : report); // Older cached controllers invalidate exports when cleared.
+}
 function presentReport(snapshot, requestedRepo = snapshot.repo) {
   resetImport();
   reportShare?.reset();
@@ -351,6 +355,7 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
   }
   const request = new AbortController();
   controller = request;
+  blockPeriodExports(true);
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; request.abort(); }, 45000);
   lockAnalysis(externalLock); $('cancel').hidden = false;
@@ -400,6 +405,7 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
     clearTimeout(timer);
     if (controller === request) {
       controller = null;
+      blockPeriodExports(false);
       lockAnalysis(externalLock);
       $('cancel').hidden = true;
     }
