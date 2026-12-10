@@ -40,6 +40,27 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
   expect(summary).toContain('Public releases: 1 (complete)');
   expect(summary).toContain('Observed release: https://github.com/fixture/project/releases/tag/v1');
 
+  const copySummary = watch.getByRole('button', { name: 'Copy weekly summary' });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async text => { window.copiedWeeklySummary = text; } }
+    });
+  });
+  await copySummary.click();
+  await expect(watch.getByRole('status')).toHaveText('Weekly summary copied.');
+  expect(await page.evaluate(() => window.copiedWeeklySummary)).toBe(summary);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  await copySummary.click();
+  const weeklyText = watch.getByRole('textbox', { name: 'Weekly summary text' });
+  await expect(weeklyText).toHaveValue(summary);
+  await expect(weeklyText).toBeFocused();
+  expect(await weeklyText.evaluate(field => field.selectionEnd - field.selectionStart)).toBe(summary.length);
+  await watch.locator('summary').click();
+  await watch.locator('summary').click();
+  await expect(weeklyText).toBeHidden();
+  await expect(watch.getByRole('status')).toBeEmpty();
+  expect(api.requests).toEqual(before);
+
   await watch.getByRole('button', { name: `Compare ${repo}`, exact: true }).click();
   await expect(page.locator('#project-a')).toHaveValue(repo);
   await expect(page.locator('#project-b')).toBeFocused();
@@ -105,6 +126,7 @@ test('watchlist backups merge and the bookmark opens entries without sending req
   await expect(savedRepo).toBeVisible();
   await expect(watch.getByRole('link', { name: repo })).toHaveCount(1);
   await expect(watch.getByRole('region', { name: 'Saved weekly summary' })).toContainText('2 without a saved week');
+  await expect(watch.getByRole('button', { name: 'Copy weekly summary' })).toBeDisabled();
   await expect(watch.getByRole('button', { name: 'Download weekly summary' })).toBeDisabled();
 
   const comparison = page.locator('#compare-projects');
@@ -139,11 +161,13 @@ test('cached markup supports the watchlist and original report share controls', 
     const response = await route.fetch();
     const html = (await response.text())
       .replace(/<button id="watchlist-weekly-download"[^>]*>[^<]+<\/button>/, '')
+      .replace(/<button id="watchlist-weekly-copy"[^>]*>[^<]+<\/button>/, '')
       .replace(/<button id="native-report-share"[^>]*>[^<]+<\/button>/, '');
     await route.fulfill({ response, body: html });
   });
   await page.goto('./');
   const watch = await add(page);
+  await expect(watch.getByRole('button', { name: 'Copy weekly summary' })).toHaveCount(0);
   await expect(watch.getByRole('button', { name: 'Download weekly summary' })).toHaveCount(0);
   await expect(watch.getByRole('status')).toHaveText(`Added ${repo}.`);
   await expect(watch.getByRole('button', { name: 'Export watchlist' })).toBeEnabled();

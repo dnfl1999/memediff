@@ -79,7 +79,12 @@
         <h3 id="watchlist-weekly-heading">Saved weekly summary</h3>
         <p class="small"></p>
         <div class="actions">
+          <button id="watchlist-weekly-copy" type="button" hidden disabled>Copy weekly summary</button>
           <button id="watchlist-weekly-download" type="button" disabled>Download weekly summary</button>
+        </div>
+        <div id="watchlist-weekly-copy-fallback" hidden>
+          <label for="watchlist-weekly-text">Weekly summary text</label>
+          <textarea id="watchlist-weekly-text" rows="6" readonly spellcheck="false"></textarea>
         </div>
       </section>
       <ul class="watchlist-items"></ul>

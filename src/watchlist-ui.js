@@ -23,10 +23,16 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
   const weeklySummary = root.querySelector('#watchlist-weekly-summary');
   const weeklyCounts = weeklySummary.querySelector('p');
   const weeklyDownload = weeklySummary.querySelector('#watchlist-weekly-download');
+  const weeklyCopy = weeklySummary.querySelector('#watchlist-weekly-copy');
+  const weeklyCopyFallback = weeklySummary.querySelector('#watchlist-weekly-copy-fallback');
+  const weeklyCopyText = weeklyCopyFallback?.querySelector('textarea');
   const backup = root.querySelector('#watchlist-export');
   const restore = root.querySelector('#watchlist-import');
   const backupFile = root.querySelector('#watchlist-file');
   let busy = false;
+  let copyingWeekly = false;
+  let weeklyCopyRevision = 0;
+  const manualWeeklyCopyMessage = 'Clipboard unavailable. Copy the selected weekly summary manually.';
 
   async function update(operation) {
     const locks = window.navigator?.locks;
@@ -52,6 +58,17 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     }
   }
 
+  function updateWeeklyActions(hasWeeks) {
+    if (weeklyDownload) weeklyDownload.disabled = !hasWeeks;
+    if (weeklyCopy && weeklyCopyText) {
+      weeklyCopyRevision++;
+      weeklyCopy.disabled = !hasWeeks;
+      weeklyCopyFallback.hidden = true;
+      weeklyCopyText.value = '';
+      if (status.textContent === manualWeeklyCopyMessage) say('');
+    }
+  }
+
   function render() {
     if (!root.open) return;
     try {
@@ -64,7 +81,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
       const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations.map(({ last }) => last));
       const staleCount = observations.filter(({ stale }) => stale).length;
       weeklySummary.hidden = observations.length === 0;
-      if (weeklyDownload) weeklyDownload.disabled = observations.length === missing;
+      updateWeeklyActions(observations.length > missing);
       weeklyCounts.textContent = `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity · ${missing} without a saved week. Each project uses its own saved UTC window.`;
       if (staleCount) weeklyCounts.textContent += ` Saved observations older than 7 days: ${staleCount}.`;
       list.replaceChildren(...observations.map(watchedItem));
@@ -73,7 +90,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     } catch {
       weeklySummary.hidden = true;
       weeklyCounts.textContent = '';
-      if (weeklyDownload) weeklyDownload.disabled = true;
+      updateWeeklyActions(false);
       list.replaceChildren();
       if (backup) backup.disabled = true;
       say('Could not read the watchlist in this browser.', true);
@@ -198,6 +215,43 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     await add(current.repo, current);
     status.focus();
   });
+
+  if (weeklyCopy && weeklyCopyText) {
+    weeklyCopy.hidden = false;
+    weeklyCopy.addEventListener('click', async () => {
+      if (copyingWeekly) return;
+      let summary;
+      try {
+        summary = exportWatchlistWeeklySummary(localStorage);
+      } catch {
+        say('Could not read the weekly summary in this browser.', true);
+        return;
+      }
+      if (!summary) {
+        render();
+        say('No saved weekly observations to copy.', true);
+        return;
+      }
+
+      const revision = ++weeklyCopyRevision;
+      copyingWeekly = true;
+      weeklyCopyFallback.hidden = true;
+      weeklyCopyText.value = '';
+      try {
+        await navigator.clipboard.writeText(summary);
+        if (revision === weeklyCopyRevision && root.open) say('Weekly summary copied.');
+      } catch {
+        if (revision !== weeklyCopyRevision || !root.open) return;
+        weeklyCopyText.value = summary;
+        weeklyCopyFallback.hidden = false;
+        weeklyCopyText.focus();
+        weeklyCopyText.select();
+        say(manualWeeklyCopyMessage, true);
+      } finally {
+        copyingWeekly = false;
+      }
+    });
+  }
 
   weeklyDownload?.addEventListener('click', () => {
     try {

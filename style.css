@@ -337,9 +337,24 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .repository-tool { margin: 0 0 24px; min-width: 0; }
 .repository-tool form { margin-top: 12px; }
 .repository-tool p:empty { display: none; }
+#watchlist-status:empty { display: block; margin: 0; }
 .watchlist-items { list-style: none; padding: 0; margin: 14px 0 0; }
 .watchlist-weekly-summary { margin-top: 14px; }
 .watchlist-weekly-summary p { margin: 4px 0 0; }
+.watchlist-weekly-summary button { min-height: 44px; }
+#watchlist-weekly-copy-fallback { margin-top: 8px; }
+#watchlist-weekly-text {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
 .watchlist-items li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .watchlist-items h3, .watchlist-items p { margin: 0 0 6px; }
 .project-inputs label { min-width: 0; }
