@@ -14,11 +14,11 @@ import { dailyActivityBuckets, dailyRateLabel, hasActivityObservation, rateDiffe
 import { observedDuration, releaseSource } from './period-evidence.js';
 import { bindWatchlist } from './watchlist-ui.js';
 import { bindProjectComparison } from './project-comparison-ui.js';
-import * as shareUI from './share-ui.js';
+import { bindReportShare } from './share-controls.js';
 const $ = id => document.getElementById(id);
 const setPeriodReport = bindPeriodComparison($('period-comparison'));
 let report = null, comparison = null, days = 30, controller = null;
-const reportShare = shareUI.bindReportShare?.(() => report);
+const reportShare = bindReportShare(() => report);
 let previousSnapshot = null;
 let externalLock = false;
 let importCandidate = null, importGeneration = 0;

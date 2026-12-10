@@ -55,6 +55,7 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
     Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
     Object.defineProperty(navigator, 'share', { configurable: true, value: async data => { window.reportShareRequest = data; } });
   });
+  await expect(page.getByRole('status').and(page.locator('#report-share-status'))).toBeAttached();
   await reportActions.getByRole('button', { name: 'Copy repository link' }).click();
   const reportLink = page.locator('#report-link');
   const expectedLink = `https://dnfl1999.github.io/memediff/?repo=${encodeURIComponent(repo)}`;
@@ -138,8 +139,7 @@ test('cached markup supports the watchlist and original report share controls', 
     const response = await route.fetch();
     const html = (await response.text())
       .replace(/<button id="watchlist-weekly-download"[^>]*>[^<]+<\/button>/, '')
-      .replace(/<button id="native-report-share"[^>]*>[^<]+<\/button>/, '')
-      .replace(/(<button id="share-current"[^>]*>)Copy repository link/, '$1Share link');
+      .replace(/<button id="native-report-share"[^>]*>[^<]+<\/button>/, '');
     await route.fulfill({ response, body: html });
   });
   await page.goto('./');
@@ -148,6 +148,21 @@ test('cached markup supports the watchlist and original report share controls', 
   await expect(watch.getByRole('status')).toHaveText(`Added ${repo}.`);
   await expect(watch.getByRole('button', { name: 'Export watchlist' })).toBeEnabled();
   await analyze(page);
+  await page.getByRole('button', { name: 'Share link', exact: true }).click();
+  await expect(page.locator('#copy-repo-link')).toBeFocused();
+});
+
+test('new report markup keeps the original share action without the new binding', async ({ page }) => {
+  await mockGitHub(page);
+  await page.route('**/src/app.js', async route => {
+    const response = await route.fetch();
+    const script = (await response.text()).replace('bindReportShare(() => report)', 'null');
+    await route.fulfill({ response, body: script });
+  });
+  await page.goto('./');
+  await analyze(page);
+  await expect(page.locator('#native-report-share')).toBeHidden();
+  await expect(page.locator('#report-share-help')).toBeHidden();
   await page.getByRole('button', { name: 'Share link', exact: true }).click();
   await expect(page.locator('#copy-repo-link')).toBeFocused();
 });
