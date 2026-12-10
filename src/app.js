@@ -79,8 +79,10 @@ const previousResultNotes = {
   canceled: 'The new analysis was canceled. Your last successful report is preserved.'
 };
 function renderReportState() {
+  const previousLink = $('view-previous-report');
+  const previousNote = report ? previousResultNotes[queryState] : '';
+  if (previousLink) previousLink.hidden = !previousNote;
   if (!report) return;
-  const previousNote = previousResultNotes[queryState];
   const heading = $('report-result-status');
   if (heading) {
     heading.textContent = `${previousNote ? 'Previous result' : 'Current result'} — ${report.repo}`;

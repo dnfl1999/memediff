@@ -191,6 +191,32 @@ test('new report markup keeps the original share action without the new binding'
   await expect(page.locator('#copy-repo-link')).toBeFocused();
 });
 
+test('a cached Watchlist module keeps analysis and backup available without unsupported weekly actions', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await page.route('**/src/watchlist.js', async route => {
+    const response = await route.fetch();
+    const source = (await response.text())
+      .replace('export function exportWatchlistWeeklySummary', 'function exportWatchlistWeeklySummary')
+      .replace('export function isStaleWatchlistObservation', 'function isStaleWatchlistObservation');
+    await route.fulfill({ response, body: source });
+  });
+  await page.goto('./');
+  await analyze(page);
+  await expect(page.locator('#report-title')).toHaveText(repo);
+  const collected = api.requests.slice();
+  await page.locator('#watch-current').click();
+  const watch = page.locator('#watchlist');
+  await expect(watch).toContainText('Saved 7-day observation');
+  await expect(watch.locator('#watchlist-weekly-copy')).toBeHidden();
+  await expect(watch.locator('#watchlist-weekly-download')).toBeHidden();
+  const requested = page.waitForEvent('download');
+  await watch.getByRole('button', { name: 'Export watchlist' }).click();
+  const backup = await requested;
+  expect(JSON.parse(await readFile(await backup.path(), 'utf8')).repositories).toEqual([repo]);
+  expect(api.requests).toEqual(collected);
+});
+
 test('watchlist shows stale and incomplete observations without fetching', async ({ page }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
   const api = await mockGitHub(page);

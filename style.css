@@ -330,6 +330,7 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .repository-search form { margin-top: 8px; }
 .hero #status { margin: 10px 0 0; }
 .hero #status:empty { margin: 0; }
+#view-previous-report { display: inline-flex; align-items: center; min-height: 44px; color: var(--cyan); text-decoration: underline; }
 .hero #repo-share-prefill { margin: 8px 0 0; }
 #repo-share-prefill:empty { display: none; }
 .hero .repo-share .share-actions { margin-top: 10px; }

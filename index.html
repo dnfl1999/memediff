@@ -38,6 +38,7 @@
           <div class="hero-input"><input id="repo" autocapitalize="none" inputmode="url" name="repo" placeholder="https://github.com/owner/repo" required maxlength="250" autocomplete="off" spellcheck="false" aria-describedby="repo-help status"><button id="analyze" class="primary" type="submit">Analyze GitHub</button><button id="cancel" type="button" hidden>Cancel</button></div>
           <p id="repo-help" class="small">Paste a GitHub URL or enter owner/repo.</p>
           <p id="status" role="status" aria-live="polite" data-query-state="waiting"></p>
+          <a id="view-previous-report" href="#report-title" hidden>View previous result</a>
         </form>
         <details id="repository-search" class="discovery repository-search">
           <summary>Search by name</summary>
@@ -80,7 +81,7 @@
         <p class="small"></p>
         <div class="actions">
           <button id="watchlist-weekly-copy" type="button" hidden disabled>Copy weekly summary</button>
-          <button id="watchlist-weekly-download" type="button" disabled>Download weekly summary</button>
+          <button id="watchlist-weekly-download" type="button" hidden disabled>Download weekly summary</button>
         </div>
         <div id="watchlist-weekly-copy-fallback" hidden>
           <label for="watchlist-weekly-text">Weekly summary text</label>

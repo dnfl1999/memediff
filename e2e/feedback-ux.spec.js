@@ -81,6 +81,10 @@ test('invalid input preserves a confirmed zero report, its evidence, and report-
   await page.locator('#analyze').click();
   await expect(page.locator('#status')).toHaveClass('error');
   await expect(page.locator('#status')).toContainText('owner/repo');
+  const previous = page.getByRole('link', { name: 'View previous result' });
+  await expect(previous).toBeVisible();
+  await previous.press('Enter');
+  await expect(page.locator('#report-title')).toBeFocused();
   await displayedState(page, 'Previous', hello);
   await expect(page.locator('#report-result-note')).toHaveText('The new input is invalid. Your last successful report is preserved.');
   await expect(page.locator('#metrics strong')).toHaveText(['0', '0', '0']);
@@ -160,6 +164,7 @@ test('editing valid input shows its pending state and a successful analysis repl
 
   await page.locator('#analyze').click();
   await displayedState(page, 'Current', alpha);
+  await expect(page.locator('#view-previous-report')).toBeHidden();
   await expect(page.locator('#report-result-note')).toBeEmpty();
   await expect(page.locator('#report-title')).toBeFocused();
   await expect(page.locator('#metrics strong')).toHaveText(['2', '1', '2']);

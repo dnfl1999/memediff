@@ -3,9 +3,12 @@ import { dailyCommitRate, dailyRateLabel } from './activity-rate.js';
 import { observedCount } from './period-evidence.js';
 import { el, link } from './report-dom.js';
 import { downloadBlob } from './download.js';
-import { addWatchedRepo, exportWatchlist, exportWatchlistWeeklySummary, importWatchlist, isStaleWatchlistObservation,
+import * as watchlist from './watchlist.js';
+
+// A cached data module can still back the list while it lacks newer weekly actions.
+const { addWatchedRepo, exportWatchlist, exportWatchlistWeeklySummary, importWatchlist, isStaleWatchlistObservation,
   MAX_WATCHLIST_BACKUP_BYTES, readWatchlist, recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation,
-  summarizeSavedWeeks, WATCHLIST_KEY } from './watchlist.js';
+  summarizeSavedWeeks, WATCHLIST_KEY } = watchlist;
 
 function activity(entry) {
   const count = (value, complete) => observedCount(complete || value > 0 ? value : null, complete);
@@ -22,8 +25,9 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
   const list = root.querySelector('ul');
   const weeklySummary = root.querySelector('#watchlist-weekly-summary');
   const weeklyCounts = weeklySummary.querySelector('p');
+  const canExportWeek = typeof exportWatchlistWeeklySummary === 'function';
   const weeklyDownload = weeklySummary.querySelector('#watchlist-weekly-download');
-  const weeklyCopy = weeklySummary.querySelector('#watchlist-weekly-copy');
+  const weeklyCopy = canExportWeek ? weeklySummary.querySelector('#watchlist-weekly-copy') : null;
   const weeklyCopyFallback = weeklySummary.querySelector('#watchlist-weekly-copy-fallback');
   const weeklyCopyText = weeklyCopyFallback?.querySelector('textarea');
   const backup = root.querySelector('#watchlist-export');
@@ -76,7 +80,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
       const now = Date.now();
       const observations = entries.map(({ repo, last: stored }) => {
         const last = savedWatchlistObservation(stored);
-        return { repo, stored, last, stale: isStaleWatchlistObservation(last, now) };
+        return { repo, stored, last, stale: isStaleWatchlistObservation?.(last, now) ?? false };
       });
       const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations.map(({ last }) => last));
       const staleCount = observations.filter(({ stale }) => stale).length;
@@ -253,7 +257,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     });
   }
 
-  weeklyDownload?.addEventListener('click', () => {
+  function downloadWeek() {
     try {
       const summary = exportWatchlistWeeklySummary(localStorage);
       if (!summary) {
@@ -267,7 +271,11 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     } catch {
       say('Could not download the weekly summary in this browser.', true);
     }
-  });
+  }
+  if (weeklyDownload) {
+    weeklyDownload.hidden = !canExportWeek;
+    if (canExportWeek) weeklyDownload.addEventListener('click', downloadWeek);
+  }
 
   backup?.addEventListener('click', () => {
     try {
