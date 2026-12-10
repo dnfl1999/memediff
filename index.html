@@ -35,22 +35,22 @@
         <p>Compare public projects over the same period and share a report with links to the original commits and releases.</p>
         <form id="query" class="hero-query" novalidate>
           <label for="repo">Public GitHub repository</label>
-          <div class="hero-input"><input id="repo" autocapitalize="none" inputmode="url" name="repo" placeholder="https://github.com/owner/repo" required maxlength="250" autocomplete="off" spellcheck="false" aria-describedby="repo-help"><button id="analyze" class="primary" type="submit">Analyze GitHub</button><button id="cancel" type="button" hidden>Cancel</button></div>
+          <div class="hero-input"><input id="repo" autocapitalize="none" inputmode="url" name="repo" placeholder="https://github.com/owner/repo" required maxlength="250" autocomplete="off" spellcheck="false" aria-describedby="repo-help status"><button id="analyze" class="primary" type="submit">Analyze GitHub</button><button id="cancel" type="button" hidden>Cancel</button></div>
           <p id="repo-help" class="small">Paste a GitHub URL or enter owner/repo.</p>
+          <p id="status" role="status" aria-live="polite" data-query-state="waiting"></p>
         </form>
         <details id="repository-search" class="discovery repository-search">
           <summary>Search by name</summary>
           <form id="repo-search" novalidate><label for="search-name">GitHub project name</label><div class="search-row"><input id="search-name" placeholder="e.g. memediff" maxlength="80" autocomplete="off"><button id="search-submit" type="submit">Search GitHub</button></div><p class="small">Shows up to 10 public repositories.</p></form>
           <div id="discovery-status" role="status" aria-live="polite"></div><ul id="discovery-results" class="discovery-results"></ul>
         </details>
-        <p id="status" role="status" aria-live="polite"></p>
         <p id="repo-share-prefill" class="small" role="status" aria-live="polite"></p>
         <div class="hero-actions"><a class="button sample-action" href="#samples">Try Sample Report</a><button id="live-github-demo" type="button" aria-describedby="demo-caption">Live GitHub Demo</button></div>
         <p id="demo-caption" class="demo-caption">Live demo queries the public MemeDiff repository. GitHub API limits apply.</p>
         <div class="hero-links"><a id="open-watchlist" href="#watchlist">My Watchlist <span aria-hidden="true">↗</span></a><a href="#analyzer">Solana Token Analyzer <span aria-hidden="true">↗</span></a><a href="#saved-tools">Saved Reports <span aria-hidden="true">↗</span></a></div>
         <p class="hero-access">No wallet. No login. Free and open source.</p>
         <details id="repo-share" class="discovery repo-share">
-          <summary>Share a repository link</summary>
+          <summary>Share the repository in the input</summary>
           <div class="share-actions" role="group" aria-label="Repository sharing">
             <button id="copy-repo-link" type="button">Copy repository link</button>
             <button id="native-repo-share" type="button">Share repository</button>
@@ -105,15 +105,17 @@
           <label for="project-watchlist-b" class="project-watchlist-picker" hidden>Repository B from Watchlist
             <select id="project-watchlist-b"><option value="">Choose a saved repository</option></select>
           </label>
-          <label for="project-days">Shared UTC period <select id="project-days"><option value="7">7 days</option><option value="30" selected>30 days</option></select></label>
+          <label for="project-days">Project comparison period <select id="project-days" aria-describedby="project-period-help"><option value="7">7 days</option><option value="30" selected>30 days</option></select></label>
           <button type="submit">Compare projects</button>
           <button id="cancel-project-comparison" type="button" hidden>Cancel</button>
         </div>
+        <p id="project-period-help" class="small">Both projects use this UTC period. Changing it reuses the collected results.</p>
       </form>
       <p id="project-status" class="small" role="status" aria-live="polite"></p>
       <div id="project-results" hidden></div>
       <details id="project-share" class="repo-share">
-        <summary>Share comparison link</summary>
+        <summary aria-describedby="project-share-settings">Share comparison link</summary>
+        <p id="project-share-settings" class="small">Shares the repositories and period selected above.</p>
         <div class="actions share-actions">
           <button id="copy-project-link" type="button">Copy comparison link</button>
           <button id="native-project-share" type="button">Share comparison</button>
@@ -125,20 +127,62 @@
         </div>
       </details>
     </details>
-    <section id="report" hidden aria-label="Activity report"><div class="report-top"><div><div class="eyebrow">LIVE GITHUB OBSERVATION</div><h2 id="report-title" tabindex="-1"></h2><p id="report-meta"></p></div><div class="actions"><button id="import-open" type="button">Import Previous Report</button><input id="import-file" type="file" accept=".json,application/json" hidden aria-label="Previous MemeDiff JSON report"><button id="save">Save baseline</button><button id="json">JSON ↓</button><button id="png">PNG Receipt ↓</button></div></div>
-      <div class="report-repository-actions" role="group" aria-label="Repository tools">
-        <button id="watch-current" type="button">Save to Watchlist</button>
-        <button id="compare-current" type="button">Compare with another</button>
-        <button id="share-current" type="button">Share link</button>
-        <button id="native-report-share" type="button" aria-describedby="report-share-help" hidden>Share repository</button>
+    <section id="report" hidden aria-label="Activity report">
+      <div class="report-top">
+        <div class="report-identity">
+          <p id="report-result-status" role="status" aria-live="polite" aria-atomic="true"></p>
+          <h2 id="report-title" tabindex="-1"></h2>
+          <p id="report-result-note"></p>
+          <p id="report-meta"></p>
+          <p id="report-window"></p>
+          <p id="report-coverage-summary"></p>
+        </div>
+        <div class="actions" role="group" aria-label="Report baselines">
+          <button id="import-open" type="button">Import Previous Report</button>
+          <input id="import-file" type="file" accept=".json,application/json" hidden aria-label="Previous MemeDiff JSON report">
+          <button id="save">Save baseline</button>
+        </div>
       </div>
-      <p id="report-share-help" class="small" hidden>The link opens this repository for a fresh analysis. Use PNG or JSON to share this observation.</p>
-      <p id="report-share-status" class="small" role="status" aria-live="polite"></p>
-      <div id="report-share-fallback" hidden>
-        <label for="report-link">Repository link</label>
-        <input id="report-link" type="text" readonly spellcheck="false" autocomplete="off">
+      <div class="report-period-picker">
+        <h3 id="report-period-title">Report display period</h3>
+        <div class="periods" role="group" aria-labelledby="report-period-title" aria-describedby="report-period-help">
+          <button data-days="7" type="button" aria-pressed="false">7 days</button>
+          <button data-days="30" type="button" aria-pressed="true">30 days</button>
+        </div>
+        <p id="report-period-help" class="small">Uses this report’s observation. Project comparison has its own period.</p>
       </div>
-      <p id="description"></p><p id="token-note" class="break"></p><div id="warnings" role="note"></div><div class="periods" role="group" aria-label="Observation window"><button data-days="7" aria-pressed="false">7 days</button><button data-days="30" aria-pressed="true">30 days</button></div><div id="metrics" class="metrics"></div>
+      <div role="group" aria-label="Repository tools">
+        <div class="actions report-repository-actions">
+          <button id="watch-current" type="button">Save to Watchlist</button>
+          <button id="compare-current" type="button">Compare with another</button>
+        </div>
+        <div class="report-output-actions">
+          <section class="report-output-card" aria-labelledby="report-share-target">
+            <h3 id="report-share-target">Share repository link</h3>
+            <p id="report-share-help" hidden>Recipients can run a fresh analysis of this repository.</p>
+            <div class="actions">
+              <button id="share-current" type="button">Share link</button>
+              <button id="native-report-share" type="button" aria-describedby="report-share-help" hidden>Share repository</button>
+            </div>
+            <p id="report-share-status" role="status" aria-live="polite"></p>
+            <div id="report-share-fallback" hidden>
+              <label for="report-link">Repository link</label>
+              <input id="report-link" type="text" readonly spellcheck="false" autocomplete="off">
+            </div>
+          </section>
+          <section class="report-output-card" aria-labelledby="report-export-target">
+            <h3 id="report-export-target">Export this report</h3>
+            <p id="report-export-help">PNG shows the selected period. JSON records that selection, the collected 30-day snapshot and source links.</p>
+            <div class="actions">
+              <button id="png" type="button" aria-describedby="report-export-help">PNG Receipt ↓</button>
+              <button id="json" type="button" aria-describedby="report-export-help">JSON ↓</button>
+            </div>
+            <p id="report-export-status" role="status" aria-live="polite"></p>
+          </section>
+        </div>
+      </div>
+      <p id="description"></p><p id="token-note" class="break"></p><div id="warnings" role="note"></div>
+      <div id="metrics" class="metrics"></div>
       <div class="report-grid"><section class="panel">
         <div class="section-head"><h3>Daily commits</h3><span class="muted">UTC · Default branch</span></div>
         <div id="chart" class="chart" role="img"></div>

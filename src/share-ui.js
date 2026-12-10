@@ -56,7 +56,9 @@ for (const link of document.querySelectorAll('a[data-sample-repository]')) {
     }
     // Stay on this page so an existing GitHub cooldown still applies when the user submits.
     repoInput.value = repo;
-    $('token').value = '';
+    const token = $('token');
+    token.value = '';
+    token.setAttribute('aria-invalid', 'false');
     repoInput.dispatchEvent(new Event('input', { bubbles: true }));
     prefill.textContent = 'Sample repository loaded. Select Analyze GitHub to query it.';
     repoInput.focus();

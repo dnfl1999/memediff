@@ -19,14 +19,14 @@ function pageScope(kind, { pageCount, next }) {
 }
 
 export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch, now = Date.now(), signal,
-  reuseRepositoryMetadata = false, onRateLimit } = {}) {
+  reuseRepositoryMetadata = false, onRateLimit, onCollectionError } = {}) {
   const requested = parseRepo(repoInput), token = parseToken(tokenInput);
   if (!Number.isSafeInteger(now) || now < 30 * DAY || now > MAX_GIT_TIME) throw new Error('The observation dates fall outside the range supported by the GitHub commits API.');
   const evidence = [], warnings = [];
   let remaining = null, commitRetryUsed = false, limitError = null;
-  function markLimited(message) {
+  function markLimited(message, reason) {
     limitError = new Error(message);
-    onRateLimit?.(message);
+    onRateLimit?.(message, reason);
     return limitError;
   }
   async function request(path, isCommitList = false, retrying = false) {
@@ -37,9 +37,9 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
       result = await requestGitHub(fetcher, url, { signal, beforeRequest: () => { if (!retrying) evidence.push(url); } });
     }
     catch (e) { if (signal?.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.'); throw new Error('Could not connect to GitHub. Check your network connection.'); }
-    const { response: r, quota, pause } = result;
+    const { response: r, quota, pause, pauseReason } = result;
     if (quota && quota.remaining !== null) remaining = String(quota.remaining);
-    if (pause) markLimited(pause);
+    if (pause) markLimited(pause, pauseReason);
     if (!r) throw limitError;
     if (!r.ok) {
       if (r.status === 404) throw new Error('Public repository not found (404). Check the address and whether the repository is public.');
@@ -110,6 +110,7 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
         if (!next) return result(true);
       } catch (e) {
         if (signal?.aborted) throw e;
+        onCollectionError?.(e.message);
         warnings.push(e.message);
         return result(false);
       }

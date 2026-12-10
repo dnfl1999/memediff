@@ -1,4 +1,4 @@
-import {test,expect,mockGitHub,downloadReport} from './helpers.js';
+import {test,expect,mockGitHub,downloadReport,analyze,openAdvanced} from './helpers.js';
 const ca='DPcyk5GUWkjtZV6PXzrxsAyAUKGZ4pkUsHb9cFnBfork';
 async function open(page){await page.goto('./');await page.locator('#repository-search > summary').click();}
 test('name search supports keyboard selection, safe text and existing analysis',async({page},info)=>{
@@ -27,4 +27,24 @@ test('name search supports keyboard selection, safe text and existing analysis',
 });
 test('search empty results and API rate limit provide recovery without retry',async({page,diagnostics})=>{
  let count=0;diagnostics.expectedStatuses=[429];await page.route('https://api.github.com/search/**',r=>{count++;return count===1?r.fulfill({json:{items:[]}}):r.fulfill({status:429,headers:{'retry-after':'60','access-control-expose-headers':'retry-after'},json:{}});});await open(page);await page.locator('#search-name').fill('unknown');await page.locator('#search-submit').click();await expect(page.locator('#discovery-status')).toContainText('No public repository matches');await page.locator('#search-submit').click();await expect(page.locator('#discovery-status')).toContainText('Retry after 60 seconds');expect(count).toBe(2);await expect(page.locator('#search-submit')).toBeEnabled();
+});
+
+test('selecting the same repository without its optional CA leaves the CA report as previous', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await page.route('https://api.github.com/search/repositories?**', route =>
+    route.fulfill({ json: { items: [{ full_name: 'fixture/project', private: false }] } }));
+  await page.goto('./');
+  await openAdvanced(page);
+  await page.locator('#token').fill(ca);
+  await analyze(page);
+  await expect(page.locator('#report-result-status')).toHaveText('Current result — fixture/project');
+  await page.locator('#repository-search > summary').click();
+  await page.locator('#search-name').fill('fixture');
+  await page.locator('#search-name').press('Enter');
+  await page.getByRole('button', { name: 'Select fixture/project' }).click();
+  await expect(page.locator('#token')).toHaveValue('');
+  await expect(page.locator('#report-result-status')).toHaveText('Previous result — fixture/project');
+  await expect(page.locator('#token-note')).toContainText(ca);
+  expect(api.requests).toHaveLength(3);
 });

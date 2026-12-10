@@ -122,7 +122,7 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     cards.append(...applied.projects.map(project => summaryCard(project, days, (report, selectedDays) => {
       if (!openReport(report, selectedDays)) say('Wait for the current analysis or cancel it before opening a report.', true);
     })));
-    results.append(el('p', 'Shared UTC observation window ' + window, 'period-range'), cards);
+    results.append(el('p', 'Applied project comparison period: ' + days + ' days · Shared UTC observation window ' + window, 'period-range'), cards);
   }
 
   form.addEventListener('submit', async event => {
@@ -170,11 +170,11 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     savedSecond.value = '';
     (normalizedRepo(first.value) ? submit : first).focus();
   });
-  for (const input of [first, second]) input.addEventListener('input', () => {
-    if (!applied) return;
+  for (const [index, input] of [first, second].entries()) input.addEventListener('input', () => {
+    if (!applied || normalizedRepo(input.value) === applied.projects[index].repo) return;
     applied = null;
     render();
-    say('Select Compare projects to apply the new repositories.');
+    say('Repositories changed. Select Compare projects to collect the new pair.');
   });
 
   try {

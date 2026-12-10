@@ -22,27 +22,29 @@ export function githubQuota(headers, now = Date.now()) {
 async function githubPause(response, quota, now) {
   const { status } = response;
   if (status === 401) {
-    return { until: Infinity, message: 'GitHub requested authentication (401). GitHub requests are paused on this page. Use a recorded sample.' };
+    return { until: Infinity, reason: 'access', message: 'GitHub requested authentication (401). GitHub requests are paused on this page. Use a recorded sample.' };
   }
-  let reason;
+  let message, reason = 'rate-limit';
   if (status === 403 || status === 429) {
-    reason = `GitHub API rate limit or access denied (${status}).`;
-    if (status === 403 && quota.remaining !== null && quota.remaining !== 0 && !quota.hasRetry) {
+    message = `GitHub API rate limit or access denied (${status}).`;
+    if (status === 403 && quota.remaining !== 0 && !quota.hasRetry) {
       const body = await response.json().catch(() => null);
       if (typeof body?.message !== 'string' || !/rate limit|abuse detection/i.test(body.message)) {
-        reason = 'GitHub denied the request (403). Check repository visibility and API access.';
+        reason = 'access';
+        if (quota.remaining !== null) message = 'GitHub denied the request (403). Check repository visibility and API access.';
       }
     }
   } else if (quota.remaining === 0) {
-    reason = 'GitHub API request quota exhausted.';
+    message = 'GitHub API request quota exhausted.';
   } else if (!response.ok && quota.hasRetry) {
-    reason = `GitHub deferred the request (${status}).`;
+    reason = 'deferred';
+    message = `GitHub deferred the request (${status}).`;
   } else {
     return null;
   }
   const until = quota.resumeAt ?? now + minimumPause;
   const guidance = quota.resumeAt === null ? `GitHub requests are paused until ${formatDate(until)}.` : quota.guidance;
-  return { until, message: `${reason} ${guidance}` };
+  return { until, reason, message: `${message} ${guidance}` };
 }
 
 export async function requestGitHub(fetcher, url, { signal, beforeRequest } = {}) {
@@ -55,14 +57,14 @@ export async function requestGitHub(fetcher, url, { signal, beforeRequest } = {}
   try {
     await previous;
     signal?.throwIfAborted();
-    if (state.pause && Date.now() < state.pause.until) return { pause: state.pause.message };
+    if (state.pause && Date.now() < state.pause.until) return { pause: state.pause.message, pauseReason: state.pause.reason };
     beforeRequest?.();
     const response = await fetcher(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer',
       headers: { Accept: 'application/vnd.github+json' } });
     const now = Date.now();
     const quota = githubQuota(response.headers, now);
     state.pause = await githubPause(response, quota, now);
-    return { response, quota, pause: state.pause?.message };
+    return { response, quota, pause: state.pause?.message, pauseReason: state.pause?.reason };
   } finally {
     finish();
   }

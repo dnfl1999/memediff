@@ -10,9 +10,11 @@ repositorySearch.addEventListener('toggle', () => {
 function select(repo,token){
   if($('analyze').disabled){message('Wait for the current analysis or cancel it before selecting another repository.',true);return;}
   const input = $('repo');
+  const tokenInput = $('token');
+  tokenInput.value = token || '';
+  tokenInput.setAttribute('aria-invalid', 'false');
   input.value = repo;
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  $('token').value = token || '';
   input.focus();
   message(`Selected ${repo}. Review the repository, then select Analyze GitHub.`);
 }

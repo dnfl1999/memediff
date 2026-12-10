@@ -41,6 +41,7 @@ test('a confirmed zero quota offers samples and an exact UTC retry time without 
   const latest = page.locator('#activity-calendar-days').getByRole('row').filter({ hasText: '2026-11-30' });
   await expect(latest.getByRole('cell', { name: 'Unknown', exact: true })).toHaveCount(2);
   await expect(page.locator('#status')).toContainText('collections could not be confirmed');
+  await expect(page.locator('#status')).toHaveAttribute('data-query-state', 'limited');
   await page.locator('#warnings').getByRole('link', {name: 'Open a recorded sample'}).click();
   await expect(page).toHaveURL(/#samples$/);
   expect(requests).toHaveLength(1);

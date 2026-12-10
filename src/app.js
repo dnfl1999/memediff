@@ -18,6 +18,7 @@ import { bindReportShare } from './share-controls.js';
 const $ = id => document.getElementById(id);
 const setPeriodReport = bindPeriodComparison($('period-comparison'));
 let report = null, comparison = null, days = 30, controller = null;
+let queryState = 'waiting', reportRequestRepo = null;
 const reportShare = bindReportShare(() => report);
 let previousSnapshot = null;
 let externalLock = false;
@@ -54,7 +55,65 @@ export function lockAnalysis(value) {
   }
 }
 function key() { return `memediff:v1:${report.repo}:${report.branch}:${report.token}`; }
-function status(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); }
+function status(text, error = false, state = queryState) {
+  const target = $('status');
+  target.textContent = text;
+  target.classList.toggle('error', error);
+  target.setAttribute('data-query-state', state);
+}
+function reportActionStatus(text, error = false) {
+  const target = $('report-export-status');
+  if (!target) {
+    if (text && queryState === 'current') status(text, error);
+    return;
+  }
+  target.textContent = text;
+  target.classList.toggle('error', error);
+}
+const previousResultNotes = {
+  edited: 'This report is for the last analysis. Select Analyze GitHub to analyze the new input.',
+  invalid: 'The new input is invalid. Your last successful report is preserved.',
+  pending: 'A new analysis is running. Your last successful report is shown below.',
+  failed: 'The new analysis failed. Your last successful report is preserved.',
+  limited: 'The new analysis reached a GitHub API limit. Your last successful report is preserved.',
+  canceled: 'The new analysis was canceled. Your last successful report is preserved.'
+};
+function renderReportState() {
+  if (!report) return;
+  const previousNote = previousResultNotes[queryState];
+  const heading = $('report-result-status');
+  if (heading) {
+    heading.textContent = `${previousNote ? 'Previous result' : 'Current result'} — ${report.repo}`;
+    heading.setAttribute('data-result-state', previousNote ? 'previous' : 'current');
+  }
+  const note = $('report-result-note');
+  if (note) {
+    note.textContent = previousNote
+      ? hasActivityObservation(report) ? previousNote : previousNote.replace('last successful report', 'last report')
+      : queryState === 'unconfirmed' ? 'GitHub returned repository details. Activity could not be confirmed.' : '';
+  }
+}
+function setQueryState(state, text, error = false) {
+  queryState = state;
+  status(text, error);
+  renderReportState();
+}
+function editQuery(event) {
+  event.currentTarget.setAttribute('aria-invalid', 'false');
+  if (controller) return;
+  const input = $('repo').value.trim();
+  if (report) {
+    try {
+      const repo = parseRepo(input);
+      if ((repo === reportRequestRepo || repo === report.repo) && parseToken($('token').value) === report.token) {
+        setQueryState(hasActivityObservation(report) ? 'current' : 'unconfirmed', '');
+        return;
+      }
+    } catch { /* Validation errors are announced when the user submits. */ }
+  }
+  if (input) setQueryState('edited', 'Input changed. Select Analyze GitHub to run this query.');
+  else setQueryState(report ? 'edited' : 'waiting', 'Enter a repository to start an analysis.');
+}
 function setComparison(previous = null, imported = false) {
   comparison = imported ? importedComparison(previous, report) : compareSnapshots(previous, report);
   previousSnapshot = comparison ? previous : null;
@@ -66,7 +125,7 @@ function loadBaseline() {
     else setComparison(baseline);
   } catch {
     setComparison();
-    status('Could not read the baseline. Browser storage may be blocked or the saved record damaged.', true);
+    reportActionStatus('Could not read the baseline. Browser storage may be blocked or the saved record damaged.', true);
   }
 }
 function renderComparison() {
@@ -143,7 +202,8 @@ function renderActivityCalendar(buckets, activity) {
 function render() {
   $('report').hidden = false; $('empty').hidden = true;
   $('report-title').replaceChildren(link(report.repo, `https://github.com/${report.repo}`));
-  $('report-meta').textContent = `Observed at ${formatDate(report.fetchedAt)} · ${report.branch || 'No branch'}${report.fork ? ' · Fork' : ''}${report.archived ? ' · Archived repository' : ''}`;
+  $('report-meta').textContent = `Observed at ${formatDate(report.fetchedAt)} · Default branch: ${report.branch || 'None'}${report.fork ? ' · Fork' : ''}${report.archived ? ' · Archived repository' : ''}`;
+  renderReportState();
   $('description').textContent = report.description;
   $('token-note').textContent = report.token ? `User-supplied token: ${report.token} · Repository association and mint existence are not verified` : 'No token address recorded · This report analyzes repository activity only.';
   $('warnings').replaceChildren(...report.warnings.map(w => el('p', w, 'warning')));
@@ -154,6 +214,15 @@ function render() {
   }
   const m = report.metrics[days];
   const activity = rollingActivity(report, days);
+  const reportWindow = $('report-window');
+  if (reportWindow) reportWindow.textContent = activity
+    ? `Report display period: ${days} days · ${formatDate(activity.start)} → ${formatDate(activity.end)}`
+    : `Report display period: ${days} days · UTC observation range unavailable`;
+  const coverage = $('report-coverage-summary');
+  if (coverage) coverage.textContent = `Collection: Commits ${report.coverage.commits ? 'complete' : 'incomplete'} · Public releases ${report.coverage.releases ? 'complete' : 'incomplete'}`;
+  const shareTarget = $('report-share-target'), exportTarget = $('report-export-target');
+  if (shareTarget) shareTarget.textContent = `Share repository link — ${report.repo}`;
+  if (exportTarget) exportTarget.textContent = `Export this report — ${report.repo}`;
   const duration = activity ? observedDuration(activity.durationMs) : 'Unknown';
   $('activity-rate').textContent = `Daily commit rate ${dailyRateLabel(activity?.rate ?? null)} · Observed duration ${duration}`;
   const metrics = [
@@ -205,7 +274,10 @@ function render() {
 export function clearReport() {
   resetImport();
   report = null;
+  reportRequestRepo = null;
+  setQueryState('waiting', '');
   reportShare?.reset();
+  reportActionStatus('');
   setPeriodReport(null);
   setComparison();
   $('comparison').replaceChildren();
@@ -213,8 +285,13 @@ export function clearReport() {
   $('empty').hidden = true;
 }
 export function cancelAnalysis() { controller?.abort(); }
-function presentReport(snapshot) {
+function presentReport(snapshot, requestedRepo = snapshot.repo) {
+  resetImport();
+  reportShare?.reset();
+  reportActionStatus('');
   report = snapshot;
+  reportRequestRepo = requestedRepo;
+  queryState = hasActivityObservation(snapshot) ? 'current' : 'unconfirmed';
   loadBaseline();
   render();
   renderComparison();
@@ -229,14 +306,15 @@ function selectReportDays(selectedDays) {
 function openCollectedReport(snapshot, selectedDays) {
   if (externalLock || controller) return false;
   const input = $('repo');
+  $('token').value = '';
   input.value = snapshot.repo;
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  $('token').value = '';
   $('token-result').hidden = true;
-  clearReport();
+  $('repo').setAttribute('aria-invalid', 'false');
+  $('token').setAttribute('aria-invalid', 'false');
   selectReportDays(selectedDays);
-  status('Showing a report collected in the project comparison.');
   presentReport(snapshot);
+  status('Showing a report collected in the project comparison.');
   $('report-title').focus();
   return true;
 }
@@ -260,37 +338,70 @@ if (!reportShare) {
   });
 }
 export async function analyzeRepository(repoInput, tokenInput = '', { trackDirect = false, reuseRepositoryMetadata = false } = {}) {
-  let repo, token;
-  try { repo = parseRepo(repoInput); token = parseToken(tokenInput); } catch(e) { status(e.message, true); return false; }
   if (controller) return;
-  clearReport();
-  controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; controller?.abort(); }, 45000);
-  lockAnalysis(externalLock); $('cancel').hidden = false;
-  $('report').hidden = true; status('Collecting public GitHub evidence…');
-  if (trackDirect) recordAnalysis('analysis_start', 'github');
-  try {
-    const snapshot = await fetchReport(repo, token, { signal: controller.signal, reuseRepositoryMetadata: reuseRepositoryMetadata && !token });
-    const observed = hasActivityObservation(snapshot);
-    status(observed
-      ? `Live GitHub query complete · API requests remaining: ${snapshot.remaining ?? 'unknown'}`
-      : 'GitHub repository found. Commit and release collections could not be confirmed.', !observed);
-    presentReport(snapshot);
-    if (trackDirect) {
-      recordAnalysis(observed ? 'analysis_success' : 'analysis_failure', 'github');
-      if (observed) await recordWatchlist(repo, snapshot);
-    }
-    return observed;
-  }
+  let repo, token;
+  for (const id of ['repo', 'token']) $(id).setAttribute('aria-invalid', 'false');
+  try { repo = parseRepo(repoInput); token = parseToken(tokenInput); }
   catch (error) {
-    if (trackDirect && (!controller.signal.aborted || timedOut)) recordAnalysis('analysis_failure', 'github');
-    report = null;
-    $('empty').hidden = false;
-    status(error.message, true);
+    $(repo ? 'token' : 'repo').setAttribute('aria-invalid', 'true');
+    setQueryState('invalid', error.message, true);
     return false;
   }
-  finally { clearTimeout(timer); controller = null; lockAnalysis(externalLock); $('cancel').hidden = true; }
+  const request = new AbortController();
+  controller = request;
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; request.abort(); }, 45000);
+  lockAnalysis(externalLock); $('cancel').hidden = false;
+  setQueryState('pending', `Collecting public GitHub evidence for ${repo}…`);
+  let pause = null, collectionError = null;
+  if (trackDirect) recordAnalysis('analysis_start', 'github');
+  try {
+    const snapshot = await fetchReport(repo, token, {
+      signal: request.signal,
+      reuseRepositoryMetadata: reuseRepositoryMetadata && !token,
+      onRateLimit: (message, reason) => { pause = { message, reason }; },
+      onCollectionError: message => { collectionError ??= message; }
+    });
+    if (controller !== request) return false;
+    if (request.signal.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.');
+    const observed = hasActivityObservation(snapshot);
+    const interrupted = pause && !(snapshot.coverage.commits && snapshot.coverage.releases);
+    const preserveReport = hasActivityObservation(report) && (!observed || interrupted || collectionError);
+    const success = observed && !preserveReport;
+    if (preserveReport) {
+      setQueryState(pause?.reason === 'rate-limit' ? 'limited' : 'failed',
+        pause?.message ?? collectionError ?? 'GitHub repository found. Commit and release collections could not be confirmed.', true);
+    } else {
+      presentReport(snapshot, repo);
+      const attention = pause?.message ?? collectionError;
+      const resultMessage = observed
+        ? attention ?? `Live GitHub query complete · API requests remaining: ${snapshot.remaining ?? 'unknown'}`
+        : ['GitHub repository found. Commit and release collections could not be confirmed.', attention].filter(Boolean).join(' ');
+      status(resultMessage, !observed || Boolean(attention),
+        pause?.reason === 'rate-limit' ? 'limited' : queryState);
+    }
+    if (trackDirect) {
+      recordAnalysis(success ? 'analysis_success' : 'analysis_failure', 'github');
+      if (success) await recordWatchlist(repo, snapshot);
+    }
+    return success;
+  }
+  catch (error) {
+    if (controller !== request) return false;
+    if (trackDirect && (!request.signal.aborted || timedOut)) recordAnalysis('analysis_failure', 'github');
+    if (!report) $('empty').hidden = false;
+    const state = request.signal.aborted && !timedOut ? 'canceled' : pause?.reason === 'rate-limit' ? 'limited' : 'failed';
+    setQueryState(state, request.signal.aborted ? 'The query was canceled or exceeded the 45-second timeout.' : error.message, true);
+    return false;
+  }
+  finally {
+    clearTimeout(timer);
+    if (controller === request) {
+      controller = null;
+      lockAnalysis(externalLock);
+      $('cancel').hidden = true;
+    }
+  }
 }
 async function runDirectAnalysis({ reuseRepositoryMetadata = true } = {}) {
   if (externalLock || controller) return null;
@@ -303,6 +414,7 @@ $('query').addEventListener('submit', event => {
   event.preventDefault();
   return runDirectAnalysis();
 });
+for (const id of ['repo', 'token']) $(id).addEventListener('input', editQuery);
 $('live-github-demo')?.addEventListener('click', () => {
   if (externalLock || controller) return;
   $('repo').value = 'dnfl1999/memediff';
@@ -314,20 +426,23 @@ document.querySelectorAll('[data-days]').forEach(button => button.addEventListen
   selectReportDays(Number(button.dataset.days));
   if (report) render();
 }));
-$('save').addEventListener('click', () => { if (!report) return; try { localStorage.setItem(key(), JSON.stringify(report)); resetImport(); loadBaseline(); renderComparison(); status('Report saved as the baseline in this browser. It will be used for the next query.'); } catch { status('Could not save the baseline. Check browser storage and privacy settings.', true); } });
-$('clear').addEventListener('click', () => { if (!report) return; try { localStorage.removeItem(key()); resetImport(); setComparison(); renderComparison(); status('Local baseline cleared for this project.'); } catch { status('Could not access browser storage.', true); } });
+$('save').addEventListener('click', () => { if (!report) return; try { localStorage.setItem(key(), JSON.stringify(report)); resetImport(); loadBaseline(); renderComparison(); reportActionStatus('Report saved as the baseline in this browser. It will be used for the next query.'); } catch { reportActionStatus('Could not save the baseline. Check browser storage and privacy settings.', true); } });
+$('clear').addEventListener('click', () => { if (!report) return; try { localStorage.removeItem(key()); resetImport(); setComparison(); renderComparison(); reportActionStatus('Local baseline cleared for this project.'); } catch { reportActionStatus('Could not access browser storage.', true); } });
 function download(blob, extension, snapshot = report) {
   downloadBlob(blob, `memediff-${snapshot.repo.replace('/', '-')}-${snapshot.fetchedAt.slice(0,10)}.${extension}`);
 }
-$('json').addEventListener('click', () => { if (report) { download(new Blob([JSON.stringify({ ...report, comparison, selectedDays: days }, null, 2)], { type:'application/json' }), 'json'); status('JSON export requested. Check your browser downloads.'); } });
+$('json').addEventListener('click', () => { if (report) { download(new Blob([JSON.stringify({ ...report, comparison, selectedDays: days }, null, 2)], { type:'application/json' }), 'json'); reportActionStatus('JSON export requested. Check your browser downloads.'); } });
 $('png').addEventListener('click', () => {
   if (!report) return;
   const snapshot = report;
   try {
     const { canvas, context } = pngCanvas(1400, comparison ? 1260 : 1020);
     drawReceipt(context, snapshot, days, comparison);
-    canvas.toBlob(blob => { if (blob) { download(blob,'png',snapshot); status('PNG export requested. Check your browser downloads.'); } else status('Could not generate the PNG.',true); },'image/png');
-  } catch { status('This browser could not generate the PNG. Use JSON export instead.', true); }
+    canvas.toBlob(blob => {
+      if (blob) download(blob, 'png', snapshot);
+      if (report === snapshot) reportActionStatus(blob ? 'PNG export requested. Check your browser downloads.' : 'Could not generate the PNG.', !blob);
+    }, 'image/png');
+  } catch { reportActionStatus('This browser could not generate the PNG. Use JSON export instead.', true); }
 });
 
 function importStatus(message, error = false) {

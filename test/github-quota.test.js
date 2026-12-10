@@ -87,6 +87,22 @@ test('a GitHub abuse response without a retry time pauses requests for at least 
   assert.equal(calls, 1);
 });
 
+test('a 403 without quota evidence pauses collection without presenting it as a confirmed limit', async () => {
+  let calls = 0;
+  const fetcher = async () => {
+    calls++;
+    return json({ message: 'Forbidden' }, 403);
+  };
+  const reasons = [];
+  const report = () => fetchReport('fixture/quota', '', {
+    fetcher, now, onRateLimit: (message, reason) => reasons.push(reason)
+  });
+  await assert.rejects(report(), /403.*paused/);
+  await assert.rejects(report(), /403.*paused/);
+  assert.deepEqual(reasons, ['access', 'access']);
+  assert.equal(calls, 1);
+});
+
 test('explicit repeated observations reuse metadata briefly and still query both activity lists', async () => {
   const calls = [];
   const fetcher = async input => {

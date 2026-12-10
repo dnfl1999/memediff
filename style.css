@@ -337,7 +337,7 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .repository-tool { margin: 0 0 24px; min-width: 0; }
 .repository-tool form { margin-top: 12px; }
 .repository-tool p:empty { display: none; }
-#watchlist-status:empty { display: block; margin: 0; }
+#watchlist-status:empty, #project-status:empty { display: block; margin: 0; }
 .watchlist-items { list-style: none; padding: 0; margin: 14px 0 0; }
 .watchlist-weekly-summary { margin-top: 14px; }
 .watchlist-weekly-summary p { margin: 4px 0 0; }
@@ -476,11 +476,47 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
   letter-spacing: 0;
   overflow-wrap: anywhere;
 }
-.report-repository-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
-.report-repository-actions button { min-height: 44px; }
-#report-share-status:empty { margin: 0; }
+.report-identity { min-width: 0; overflow-wrap: anywhere; }
+.report-identity h2 { margin-top: 4px; }
+.report-identity p { margin: 4px 0; }
+.report-identity p:empty { margin: 0; }
+#report-result-status { font-size: 13px; font-weight: 700; color: var(--lime); }
+#report-result-status[data-result-state="previous"], #report-result-note { color: #f4d2a0; }
+.report-repository-actions { margin: 14px 0; }
+.report-output-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.report-output-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.report-output-card p { margin: 6px 0; font-size: 13px; color: var(--muted); }
+.report-output-card p:empty { margin: 0; }
+.report-output-card .actions { margin-top: 8px; }
+#report-share-fallback { margin-top: 8px; }
+.report-repository-actions button, .report-output-card button, .report-period-picker button,
+.project-actions button, .project-actions select { min-height: 44px; }
+.report-period-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin: 20px 0 16px;
+}
+.report-period-picker .periods { margin: 0; }
+.report-period-picker p { flex-basis: 100%; margin: 0; }
 .watchlist-week-evidence { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 6px 0; }
 .watchlist-week-evidence a { color: var(--cyan); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 600px) {
+  .report-output-actions { grid-template-columns: 1fr; }
+}
 @media (max-width: 500px) {
   .case-page { padding-block: 20px 36px; }
   .case-facts { grid-template-columns: 1fr; gap: 8px; }

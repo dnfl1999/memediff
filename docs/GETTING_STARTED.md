@@ -18,7 +18,7 @@ Open **Solana Token Analyzer**, paste a full Solana CA, and select **Analyze Tok
 
 ## Compare and share development observations
 
-Choose **7 days** or **30 days**. Check the collection warnings and follow original evidence links. A count marked **+** is a lower bound. **Unknown** means an incomplete collection could not confirm a count. Select **Save baseline**, then analyze the same CA/repository/branch combination later to compare observed SHA values. Comparisons remain 30-day even on a 7-day card. **Clear this project baseline** removes only that local baseline.
+Under **Report display period**, choose **7 days** or **30 days** to view the collected report over that UTC window. Check collection warnings and follow the original evidence links. A count marked **+** is a lower bound. **Unknown** means an incomplete collection could not confirm a count. Select **Save baseline**, then analyze the same CA, repository, and branch later to compare observed SHA values across the two 30-day snapshots. **Clear this project baseline** removes that local baseline.
 
 Open **Original API evidence and collection scope** to see how many commit and release pages were collected and whether their last pages showed a next-page link. Fresh JSON reports include the same details under `methodology`.
 
@@ -32,7 +32,7 @@ Open **Activity by UTC date** below the chart for commit and public release coun
 
 Enter a repository in the homepage form or choose **Search by name** to open the repository search. Select a match to fill the repository field, then select **Analyze GitHub**. **Advanced GitHub tools** also accepts an optional token address for the report. Review any independently verified connection in **Index health**. Export a JSON before switching devices if you want to import that observation later.
 
-Open **Share a repository link** and choose **Copy repository link** or **Share repository**. The recipient gets a link with the repository field filled in and selects **Analyze GitHub** to run a current query. The link contains one repository name, such as `?repo=vitejs%2Fvite`.
+After a successful analysis, the report stays available while you edit the input or recover from a failed query. The **Previous result** heading identifies the repository the report describes. Choose **Share repository link** in that report to share its repository, or open **Share the repository in the input** to use the form value. The recipient selects **Analyze GitHub** to make a fresh query. Use **Export this report** to keep the observation as PNG or JSON.
 
 **My Watchlist** keeps up to 12 public repositories in this browser. Use the homepage shortcut or bookmark the page with `#watchlist` to reopen your saved list. Select **Analyze** or **Analyze again** to collect a fresh report. Select **Compare** to fill repository A. Enter repository B or choose it from **Repository B from Watchlist**, then select **Compare projects** to query GitHub. The last successful observation and activity dated after the preceding observation are shown using the available UTC collection window. Select **Remove** to remove a repository from the list.
 
@@ -40,7 +40,7 @@ Select **Export watchlist** to back up the saved repository names. **Import watc
 
 After an analysis, the report offers shortcuts to save the repository, start a comparison, or share its link. The Watchlist weekly summary counts projects with activity, confirmed zero activity, unknown activity, or no saved week using each project's saved UTC window. Each entry shows the observed counts, daily rate, and available evidence, including the latest public release found in its saved observation. A rate change is shown when both weekly observations are complete for the same repository and branch.
 
-Use **Compare GitHub Projects** to query two different public repositories against one shared UTC cutoff. Compare counts, daily rates and collection coverage for 7 or 30 days. **Open report and exports** opens that project's collected report for PNG or JSON download without a second query.
+Use **Compare GitHub Projects** to query two different public repositories against one shared UTC cutoff. **Project comparison period** controls that pair's counts, daily rates and collection coverage. Set it to 7 or 30 days independently of the report display period. **Open report and exports** opens that project's collected report for PNG or JSON download without a second query.
 
 Open **Share comparison link** to copy or share the selected repositories and period. A recipient can open it, review the filled fields, and choose **Compare projects** for a fresh observation. Keep the PNG or JSON if you need the original observation and cutoff.
 
