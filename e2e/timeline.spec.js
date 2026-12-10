@@ -23,11 +23,50 @@ for(const [age,relation,label] of [[10,'overlap','Shared interval'],[30,'touchin
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await timeline.screenshot({path:info.outputPath(`timeline-${relation}.png`)});
 });
-test('stored baseline timeline works with partial API collection and invalid imports preserve it',async({page,diagnostics},info)=>{
-  const api=await mockGitHub(page);await page.goto('./');await analyze(page);await page.locator('#save').click();
-  const current=await downloadReport(page,'json',info);api.commitError=429;diagnostics.expectedStatuses=[429];await analyze(page);
-  await expect(page.locator('.observation-timeline')).toContainText('Shared interval');await expect(page.locator('#comparison')).toContainText('incomplete collection');
-  const before=await page.locator('#comparison').textContent();await upload(page,{...current,since:'2026-02-30T00:00:00Z'});await expect(page.locator('#import-status')).toContainText('calendar date');expect(await page.locator('#comparison').textContent()).toBe(before);
+test('timeline preserves a report on 429 and labels an incomplete first comparison', async ({ page, diagnostics }, info) => {
+  const now = Date.UTC(2026, 11, 10, 3);
+  const api = await mockGitHub(page, { now });
+  const pathsSince = count => api.requests.slice(count).map(url => new URL(url).pathname);
+  diagnostics.expectedStatuses = [429, 500];
+  await page.clock.setFixedTime(now);
+  await page.goto('./');
+  await analyze(page);
+  await page.locator('#save').click();
+  const initial = await downloadReport(page, 'json', info);
+  const comparison = page.locator('#comparison');
+  const earlierComparison = await comparison.textContent();
+  const storage = await page.evaluate(() => JSON.stringify(localStorage));
+
+  const beforeRefresh = api.requests.length;
+  api.commitError = 429;
+  await page.clock.setFixedTime(now + 1000);
+  await analyze(page);
+  await expect(page.locator('#status')).toContainText('429');
+  await expect(page.locator('#report-result-status')).toHaveText('Previous result — fixture/project');
+  await expect(page.locator('.observation-timeline')).toContainText('Shared interval');
+  const retained = await downloadReport(page, 'json', info);
+  expect(retained).toEqual(initial);
+  await upload(page, { ...initial, since: '2026-02-30T00:00:00Z' });
+  await expect(page.locator('#import-status')).toContainText('calendar date');
+  expect(await comparison.textContent()).toBe(earlierComparison);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(storage);
+  expect(pathsSince(beforeRefresh)).toEqual(['/repos/fixture/project/commits']);
+
+  const beforeFirstComparison = api.requests.length;
+  api.commitError = 500;
+  await page.reload();
+  await analyze(page);
+  await expect(page.locator('#report-result-status')).toHaveText('Current result — fixture/project');
+  await expect(page.locator('.observation-timeline')).toContainText('Shared interval');
+  await expect(comparison).toContainText('incomplete collection');
+  const incomplete = await downloadReport(page, 'json', info);
+  expect(incomplete.coverage).toMatchObject({ commits: false, releases: true });
+  expect(incomplete.comparison.previousAt).toBe(initial.fetchedAt);
+  expect(pathsSince(beforeFirstComparison)).toEqual([
+    '/repos/fixture/project',
+    '/repos/fixture/project/commits',
+    '/repos/fixture/project/releases',
+  ]);
 });
 test('actual v1.1 MEMEDIFF artifact shows a local timeline without requesting embedded URLs',async({page},info)=>{
   const previous=JSON.parse(await readFile(new URL('../docs/examples/memediff-v1.1-2026-11-12.json',import.meta.url),'utf8'));
