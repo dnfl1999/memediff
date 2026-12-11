@@ -319,9 +319,9 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     }
   });
 
-  return async (requestedRepo, report) => {
+  return async (requestedRepo, report, options) => {
     try {
-      if (await update(() => recordWatchedObservation(localStorage, requestedRepo, report))) {
+      if (await update(() => recordWatchedObservation(localStorage, requestedRepo, report, options))) {
         if (failedRepo === requestedRepo || failedRepo === report.repo) failedRepo = null;
         render();
       }

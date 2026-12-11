@@ -78,6 +78,35 @@ test('equal inputs are rejected and missing projects remain unknown beside avail
   await expect(page.locator('#analyze')).toBeEnabled();
 });
 
+test('a limited comparison keeps the earlier Watchlist observation', async ({page, diagnostics}) => {
+  diagnostics.expectedStatuses = [429];
+  const {panel, requests} = await setup(page);
+  const watch = page.locator('#watchlist');
+  await watch.locator('summary').click();
+  await watch.getByRole('textbox', {name: 'GitHub repository to watch'}).fill('fixture/alpha');
+  await watch.getByRole('button', {name: 'Add repository'}).click();
+  await watch.getByRole('button', {name: 'Analyze fixture/alpha', exact: true}).click();
+  await expect(watch).toContainText('30-day observation · 1 commit · 1 public release');
+  const key = 'memediff:watchlist:v1';
+  const before = await page.evaluate(key => localStorage.getItem(key), key);
+  const collected = requests.length;
+  await page.clock.setFixedTime(now + day);
+  await page.route(/\/repos\/fixture\/alpha\/releases\?/, route => {
+    requests.push(new URL(route.request().url()));
+    return route.fulfill({status: 429, headers: {'Retry-After': '60'}, json: {}});
+  });
+  await panel.getByLabel('GitHub repository A').fill('fixture/alpha');
+  await panel.getByLabel('GitHub repository B').fill('fixture/beta');
+  await panel.getByRole('button', {name: 'Compare projects'}).click();
+  await expect(panel.getByRole('article', {name: 'fixture/alpha comparison'}).locator('dd').nth(1)).toHaveText('Unknown');
+  await expect(panel.getByRole('article', {name: 'fixture/beta comparison'})).toContainText('Unknown');
+  const after = await page.evaluate(key => navigator.locks.request(key, () => localStorage.getItem(key)), key);
+  expect(after).toBe(before);
+  expect(requests.slice(collected).map(url => url.pathname)).toEqual([
+    '/repos/fixture/alpha', '/repos/fixture/alpha/commits', '/repos/fixture/alpha/releases'
+  ]);
+});
+
 test('a shared comparison restores projects and period before any GitHub request', async ({page}, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({width: 360, height: 800});
   const {panel, requests} = await setup(page);
