@@ -346,9 +346,14 @@ test('watchlist persists locally, refreshes on explicit clicks and shows changes
 
 test('watchlist keeps its last observation when analysis fails', async ({ page, diagnostics }) => {
   let fail = false;
+  let releaseFailure;
+  const failure = new Promise(resolve => { releaseFailure = resolve; });
   diagnostics.expectedStatuses = [500];
-  await page.route('https://api.github.com/**', route => {
-    if (fail) return route.fulfill({ status: 500, json: {} });
+  await page.route('https://api.github.com/**', async route => {
+    if (fail) {
+      await failure;
+      return route.fulfill({ status: 500, json: {} });
+    }
     if (new URL(route.request().url()).pathname.endsWith(`/${repo}`)) {
       return route.fulfill({ json: { full_name: repo, default_branch: 'main', private: false } });
     }
@@ -360,8 +365,27 @@ test('watchlist keeps its last observation when analysis fails', async ({ page, 
   await expect(watch).toContainText('Last analyzed');
   const before = await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'));
   fail = true;
-  await watch.getByRole('button', { name: `Analyze again ${repo}` }).click();
+  try {
+    await watch.getByRole('button', { name: `Analyze again ${repo}` }).click();
+    await expect(watch.getByRole('heading', { name: `${repo} Analyzing…`, exact: true })).toBeVisible();
+    await expect(watch).toContainText('Last analyzed');
+  } finally {
+    releaseFailure();
+  }
   await expect(watch.getByRole('status')).toContainText('Analysis did not complete');
+  await expect(watch.getByRole('heading', { name: `${repo} Analysis failed`, exact: true })).toBeVisible();
+  await expect(watch).toContainText('Showing the last saved observation.');
   expect(await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'))).toBe(before);
   await expect(watch).toContainText('Last analyzed');
+});
+
+test('watchlist identifies a partially collected first observation', async ({ page, diagnostics }) => {
+  diagnostics.expectedStatuses = [500];
+  await mockGitHub(page, { commitError: 500 });
+  await page.goto('./');
+  const watch = await add(page);
+  await watch.getByRole('button', { name: `Analyze ${repo}`, exact: true }).click();
+  await expect(watch.getByRole('heading', { name: `${repo} Partial observation`, exact: true })).toBeVisible();
+  await expect(watch.getByRole('status')).toHaveText(`Partial results for ${repo}.`);
+  await expect(watch).toContainText('30-day observation · Unknown commits · 2 public releases');
 });
