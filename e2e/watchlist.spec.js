@@ -102,6 +102,10 @@ test('watchlist backups merge and the bookmark opens entries without sending req
   await page.goto('./');
   const watch = await add(page);
   await expect(watch.getByRole('status')).toHaveText(`Added ${repo}.`);
+  const backupScope = 'Watchlist backups contain repository names only. Observations are stored in this browser.';
+  await expect(watch.getByText(backupScope, { exact: true })).toBeVisible();
+  await expect(watch.getByRole('button', { name: 'Export watchlist' })).toHaveAccessibleDescription(backupScope);
+  await expect(watch.getByRole('button', { name: 'Import watchlist' })).toHaveAccessibleDescription(backupScope);
   const downloaded = page.waitForEvent('download');
   await watch.getByRole('button', { name: 'Export watchlist' }).click();
   const backup = await downloaded;
@@ -125,6 +129,8 @@ test('watchlist backups merge and the bookmark opens entries without sending req
   await page.reload();
   await expect(savedRepo).toBeVisible();
   await expect(watch.getByRole('link', { name: repo })).toHaveCount(1);
+  await expect(watch.getByRole('heading', { name: `${repo} Not analyzed yet`, exact: true })).toBeVisible();
+  await expect(watch.getByRole('heading', { name: 'another/repo No saved observation', exact: true })).toBeVisible();
   await expect(watch.getByRole('region', { name: 'Saved weekly summary' })).toContainText('2 without a saved week');
   await expect(watch.getByRole('button', { name: 'Copy weekly summary' })).toBeDisabled();
   await expect(watch.getByRole('button', { name: 'Download weekly summary' })).toBeDisabled();

@@ -213,8 +213,15 @@ test('backup files contain names only, merge duplicates and preserve existing ob
   assert.deepEqual(JSON.parse(exportWatchlist(local)), { schema: 1, repositories: [repo] });
   const file = JSON.stringify({ schema: 1, repositories: ['https://github.com/Fixture/Project', 'ALPHA/Repo', 'alpha/repo'] });
   assert.deepEqual(importWatchlist(local, file), { added: 1, existing: 1 });
-  assert.deepEqual(readWatchlist(local), [initial, { repo: 'alpha/repo', last: null }]);
+  const restored = { repo: 'alpha/repo', last: null, restored: true };
+  assert.deepEqual(readWatchlist(local), [initial, restored]);
+  assert.deepEqual(JSON.parse(exportWatchlist(local)), { schema: 1, repositories: [repo, restored.repo] });
   assert.deepEqual(importWatchlist(local, file), { added: 0, existing: 2 });
+  assert.deepEqual(readWatchlist(local), [initial, restored]);
+  assert.equal(recordWatchedObservation(local, restored.repo, { ...report(first + DAY), repo: restored.repo }), true);
+  const analyzed = readWatchlist(local)[1];
+  assert.equal(analyzed.last.observedAt, iso(first + DAY));
+  assert.equal(analyzed.restored, undefined);
 });
 
 test('invalid or oversized merges leave the stored watchlist untouched', () => {

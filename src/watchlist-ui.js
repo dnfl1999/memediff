@@ -78,9 +78,9 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     try {
       const entries = readWatchlist(localStorage);
       const now = Date.now();
-      const observations = entries.map(({ repo, last: stored }) => {
+      const observations = entries.map(({ repo, last: stored, restored }) => {
         const last = savedWatchlistObservation(stored);
-        return { repo, stored, last, stale: isStaleWatchlistObservation?.(last, now) ?? false };
+        return { repo, stored, restored, last, stale: isStaleWatchlistObservation?.(last, now) ?? false };
       });
       const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations.map(({ last }) => last));
       const staleCount = observations.filter(({ stale }) => stale).length;
@@ -101,7 +101,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     }
   }
 
-  function watchedItem({ repo, stored, last, stale }) {
+  function watchedItem({ repo, stored, restored, last, stale }) {
     const item = el('li');
     const name = el('h3');
     name.append(link(repo, `https://github.com/${repo}`));
@@ -144,8 +144,9 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     } else if (stored) {
       item.append(el('p', 'Saved observation unavailable. Analyze again to update it.', 'small'));
     } else {
-      name.append(' ', el('span', 'Not analyzed yet', 'watchlist-analysis-status'));
-      item.append(el('p', 'Run an analysis to save the first observation.', 'small'));
+      const label = restored === true ? 'No saved observation' : 'Not analyzed yet';
+      name.append(' ', el('span', label, 'watchlist-analysis-status'));
+      item.append(el('p', 'Run an analysis to save an observation in this browser.', 'small'));
     }
     const actions = el('div', null, 'actions');
     const run = el('button', last ? 'Analyze again' : 'Analyze');

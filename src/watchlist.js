@@ -260,6 +260,6 @@ export function importWatchlist(storage, text) {
   if (entries.length + added.length > MAX_WATCHLIST) {
     throw new Error(`Import would exceed the ${MAX_WATCHLIST}-repository limit. Remove entries and try again.`);
   }
-  if (added.length) save(storage, [...entries, ...added.map(repo => ({ repo, last: null }))]);
+  if (added.length) save(storage, [...entries, ...added.map(repo => ({ repo, last: null, restored: true }))]);
   return { added: added.length, existing: incoming.length - added.length };
 }
