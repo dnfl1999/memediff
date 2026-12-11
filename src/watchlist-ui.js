@@ -144,6 +144,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     } else if (stored) {
       item.append(el('p', 'Saved observation unavailable. Analyze again to update it.', 'small'));
     } else {
+      name.append(' ', el('span', 'Not analyzed yet', 'watchlist-analysis-status'));
       item.append(el('p', 'Run an analysis to save the first observation.', 'small'));
     }
     const actions = el('div', null, 'actions');

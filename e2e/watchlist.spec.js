@@ -232,7 +232,8 @@ test('watchlist shows stale and incomplete observations without fetching', async
     });
     localStorage.setItem('memediff:watchlist:v1', JSON.stringify([
       observation('fixture/stale', now - 7 * day - 1, false),
-      observation('fixture/current', now - 7 * day, true)
+      observation('fixture/current', now - 7 * day, true),
+      { repo: 'fixture/unavailable', last: { observedAt: 'invalid' } }
     ]));
   }, { now: base, day });
   await page.goto('./#watchlist');
@@ -245,6 +246,8 @@ test('watchlist shows stale and incomplete observations without fetching', async
   await expect(stale).toContainText('Saved 7-day observation · Unknown commits · 0 public releases');
   await expect(current).toContainText('Saved 7-day observation · 0 commits · 0 public releases');
   await expect(current).not.toContainText('Observation older than 7 days');
+  const unavailable = rows.filter({ has: page.getByRole('heading', { name: 'fixture/unavailable', exact: true }) });
+  await expect(unavailable).toContainText('Saved observation unavailable.');
 
   const requested = page.waitForEvent('download');
   await watch.getByRole('button', { name: 'Download weekly summary' }).click();
@@ -282,12 +285,16 @@ test('tabs serialize concurrent changes to the same watchlist', async ({ page })
 
 test('watchlist persists locally, refreshes on explicit clicks and shows changes since the last observation', async ({ page }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const untouched = 'fixture/untouched';
   let now = base;
   const requests = [];
   await page.route('https://api.github.com/**', route => {
     const path = new URL(route.request().url()).pathname;
     requests.push(path);
-    if (path.endsWith('/commits')) return route.fulfill({ json: [{ sha: 'a'.repeat(40), commit: { committer: { date: new Date(now - 1).toISOString() } } }] });
+    if (path.endsWith('/commits')) {
+      const commits = now === base ? [] : [{ sha: 'a'.repeat(40), commit: { committer: { date: new Date(now - 1).toISOString() } } }];
+      return route.fulfill({ json: commits });
+    }
     if (path.endsWith('/releases')) return route.fulfill({ json: [] });
     return route.fulfill({ json: { full_name: repo, default_branch: 'main', private: false } });
   });
@@ -296,17 +303,27 @@ test('watchlist persists locally, refreshes on explicit clicks and shows changes
   await page.evaluate(() => localStorage.setItem('memediff:v1:baseline', 'untouched'));
   const watch = await add(page);
   await expect(watch.getByRole('status')).toHaveText(`Added ${repo}.`);
+  await expect(watch.getByRole('heading', { name: `${repo} Not analyzed yet`, exact: true })).toBeVisible();
   expect(requests).toEqual([]);
 
   await watch.getByRole('button', { name: `Analyze ${repo}`, exact: true }).click();
-  await expect(watch).toContainText('30-day observation · 1 commit · 0 public releases');
-  await expect(watch).toContainText('Saved 7-day observation · 1 commit · 0 public releases');
+  const analyzed = watch.getByRole('listitem').filter({ has: page.getByRole('heading', { name: repo, exact: true }) });
+  await expect(analyzed).toContainText('30-day observation · 0 commits · 0 public releases');
+  await expect(analyzed).toContainText('Saved 7-day observation · 0 commits · 0 public releases');
   await expect(page.locator('#report-title')).toBeFocused();
   const firstCalls = requests.length;
   expect(firstCalls).toBeGreaterThan(0);
+
+  await watch.getByRole('textbox', { name: 'GitHub repository to watch' }).fill(untouched);
+  await watch.getByRole('button', { name: 'Add repository' }).click();
+  const untouchedHeading = watch.getByRole('heading', { name: `${untouched} Not analyzed yet`, exact: true });
+  await expect(untouchedHeading).toBeVisible();
   await page.reload();
   await watch.locator('summary').click();
-  await expect(watch).toContainText('Last analyzed');
+  await expect(untouchedHeading).toBeVisible();
+  await expect(analyzed).toContainText('30-day observation · 0 commits · 0 public releases');
+  await expect(analyzed).toContainText('Last analyzed Nov 30, 2026, 03:05:00 UTC');
+  await expect(analyzed.locator('.watchlist-week-window')).toHaveText('Nov 23, 2026, 03:05:00 UTC → Nov 30, 2026, 03:05:00 UTC');
   expect(requests).toHaveLength(firstCalls);
 
   now += day;
@@ -315,6 +332,7 @@ test('watchlist persists locally, refreshes on explicit clicks and shows changes
   await expect(watch.locator('.watchlist-change')).toContainText('1 commit · 0 public releases');
   expect(requests.length).toBeGreaterThan(firstCalls);
   await watch.getByRole('button', { name: `Remove ${repo}` }).click();
+  await watch.getByRole('button', { name: `Remove ${untouched}` }).click();
   await expect(watch).toContainText('Your watchlist is empty.');
   expect(await page.evaluate(() => localStorage.getItem('memediff:v1:baseline'))).toBe('untouched');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

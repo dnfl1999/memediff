@@ -358,6 +358,17 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 }
 .watchlist-items li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .watchlist-items h3, .watchlist-items p { margin: 0 0 6px; }
+.watchlist-analysis-status {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+}
 .project-inputs label { min-width: 0; }
 .project-actions { align-items: center; margin: 12px 0; }
 .project-actions select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
