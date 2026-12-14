@@ -34,6 +34,7 @@ const projectComparison = bindProjectComparison($('compare-projects'), {
 });
 const recordWatchlist = bindWatchlist($('watchlist'), {
   currentReport: () => report,
+  wasAnalysisCanceled: () => queryState === 'canceled',
   quickAdd: $('watch-current'),
   openLink: $('open-watchlist'),
   compare: openProjectComparison,

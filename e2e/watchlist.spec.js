@@ -345,6 +345,7 @@ test('watchlist persists locally, refreshes on explicit clicks and shows changes
 });
 
 test('watchlist keeps its last observation when analysis fails', async ({ page, diagnostics }) => {
+  const other = 'fixture/other';
   let fail = false;
   let releaseFailure;
   const failure = new Promise(resolve => { releaseFailure = resolve; });
@@ -363,6 +364,9 @@ test('watchlist keeps its last observation when analysis fails', async ({ page, 
   const watch = await add(page);
   await watch.getByRole('button', { name: `Analyze ${repo}`, exact: true }).click();
   await expect(watch).toContainText('Last analyzed');
+  await watch.getByRole('textbox', { name: 'GitHub repository to watch' }).fill(other);
+  await watch.getByRole('button', { name: 'Add repository' }).click();
+  await expect(watch.getByRole('heading', { name: `${other} Not analyzed yet`, exact: true })).toBeVisible();
   const before = await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'));
   fail = true;
   try {
@@ -375,8 +379,33 @@ test('watchlist keeps its last observation when analysis fails', async ({ page, 
   await expect(watch.getByRole('status')).toContainText('Analysis did not complete');
   await expect(watch.getByRole('heading', { name: `${repo} Analysis failed`, exact: true })).toBeVisible();
   await expect(watch).toContainText('Showing the last saved observation.');
+  await watch.getByRole('button', { name: `Analyze ${other}`, exact: true }).click();
+  await expect(watch.getByRole('heading', { name: `${other} Analysis failed`, exact: true })).toBeVisible();
+  await expect(watch.getByRole('heading', { name: `${repo} Analysis failed`, exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'))).toBe(before);
   await expect(watch).toContainText('Last analyzed');
+});
+
+test('canceling a Watchlist analysis leaves the repository unanalyzed', async ({ page, diagnostics }) => {
+  diagnostics.allowApiAbort = true;
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('https://api.github.com/**', async route => {
+    await pending;
+    await route.abort('aborted').catch(() => {});
+  });
+  await page.goto('./');
+  const watch = await add(page);
+  const request = page.waitForRequest(url => url.url().startsWith('https://api.github.com/'));
+  try {
+    await watch.getByRole('button', { name: `Analyze ${repo}`, exact: true }).click();
+    await request;
+    await page.locator('#cancel').click();
+    await expect(watch.getByRole('status')).toHaveText(`Analysis canceled for ${repo}.`);
+    await expect(watch.getByRole('heading', { name: `${repo} Not analyzed yet`, exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
 });
 
 test('watchlist identifies a partially collected first observation', async ({ page, diagnostics }) => {

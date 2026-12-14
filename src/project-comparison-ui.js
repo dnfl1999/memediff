@@ -147,7 +147,9 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
       signal.throwIfAborted();
       applied = comparison;
       for (const row of applied.projects) {
-        if (row.report) record(row.repo, row.report, { preserveOnIncomplete: Boolean(row.rateLimit) });
+        if (row.report) {
+          record(row.repo, row.report, { preserveOnIncomplete: Boolean(row.rateLimit) || row.collectionInterrupted });
+        }
       }
       render();
       const available = applied.projects.filter(row => hasActivityObservation(row.report)).length;

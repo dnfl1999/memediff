@@ -17,7 +17,7 @@ function activity(entry) {
   return `${commits} · ${releases}`;
 }
 
-export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd, openLink, onWatchlistChange }) {
+export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyze, compare, quickAdd, openLink, onWatchlistChange }) {
   if (!root?.querySelector) return () => {};
   const form = root.querySelector('form');
   const input = form.querySelector('input');
@@ -34,7 +34,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
   const restore = root.querySelector('#watchlist-import');
   const backupFile = root.querySelector('#watchlist-file');
   let analyzingRepo = null;
-  let failedRepo = null;
+  const failedRepos = new Set();
   let copyingWeekly = false;
   let weeklyCopyRevision = 0;
   const manualWeeklyCopyMessage = 'Clipboard unavailable. Copy the selected weekly summary manually.';
@@ -108,13 +108,15 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     name.append(link(repo, `https://github.com/${repo}`));
     let label;
     if (repo === analyzingRepo) label = 'Analyzing…';
-    else if (repo === failedRepo) label = 'Analysis failed';
+    else if (failedRepos.has(repo)) label = 'Analysis failed';
     else if (last && (!last.commitsComplete || !last.releasesComplete)) label = 'Partial observation';
     else if (!stored) label = restored === true ? 'No saved observation' : 'Not analyzed yet';
     if (label) name.append(' ', el('span', label, 'watchlist-analysis-status'));
     item.append(name);
     if (last) {
-      if (repo === failedRepo) item.append(el('p', 'Showing the last saved observation.', 'small'));
+      if (failedRepos.has(repo) && repo !== analyzingRepo) {
+        item.append(el('p', 'Showing the last saved observation.', 'small'));
+      }
       item.append(el('p', `Last analyzed ${formatDate(last.observedAt)} · ${last.branch || 'No default branch'}`, 'small'));
       const limitations = [
         stale ? 'Observation older than 7 days' : '',
@@ -162,16 +164,17 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     run.addEventListener('click', async () => {
       if (analyzingRepo) return;
       analyzingRepo = repo;
-      if (failedRepo === repo) failedRepo = null;
       render();
       say(`Analyzing ${repo}…`);
       try {
         const result = await analyze(repo);
         if (result === null) say('Wait for the current analysis or cancel it before proceeding.', true);
+        else if (!result && wasAnalysisCanceled?.()) say(`Analysis canceled for ${repo}.`);
         else if (!result) {
-          failedRepo = repo;
+          failedRepos.add(repo);
           say(`Analysis did not complete for ${repo}. Check the status by the GitHub input.`, true);
         } else if (!status.classList.contains('error')) {
+          failedRepos.delete(repo);
           const current = currentReport();
           const completed = current?.coverage?.commits === false || current?.coverage?.releases === false
             ? 'Partial results for' : 'Analysis complete for';
@@ -195,7 +198,7 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     remove.addEventListener('click', async () => {
       try {
         await update(() => removeWatchedRepo(localStorage, repo));
-        if (failedRepo === repo) failedRepo = null;
+        failedRepos.delete(repo);
         render();
         say(`Removed ${repo}.`);
         input.focus();
@@ -322,7 +325,8 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
   return async (requestedRepo, report, options) => {
     try {
       if (await update(() => recordWatchedObservation(localStorage, requestedRepo, report, options))) {
-        if (failedRepo === requestedRepo || failedRepo === report.repo) failedRepo = null;
+        failedRepos.delete(requestedRepo);
+        failedRepos.delete(report.repo);
         render();
       }
     } catch (error) {

@@ -7,10 +7,12 @@ export async function compareProjects(first, second, { now = Date.now(), signal,
   async function observe(repo) {
     signal?.throwIfAborted();
     let rateLimit;
+    let collectionInterrupted = false;
     try {
       const report = await read(repo, '', { now, signal,
-        onRateLimit: message => { rateLimit = message; } });
-      return { repo, report, rateLimit };
+        onRateLimit: message => { rateLimit = message; },
+        onCollectionError: () => { collectionInterrupted = true; } });
+      return { repo, report, rateLimit, collectionInterrupted };
     } catch (error) {
       if (signal?.aborted) throw error;
       return { repo, error: error.message, rateLimit };
