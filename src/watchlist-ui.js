@@ -8,7 +8,7 @@ import * as watchlist from './watchlist.js';
 // A cached data module can still back the list while it lacks newer weekly actions.
 const { addWatchedRepo, exportWatchlist, exportWatchlistWeeklySummary, importWatchlist, isStaleWatchlistObservation,
   MAX_WATCHLIST_BACKUP_BYTES, readWatchlist, recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation,
-  summarizeSavedWeeks, WATCHLIST_KEY } = watchlist;
+  summarizeSavedWeeks, watchlistObservationFreshness, watchlistWeeklyRelease, WATCHLIST_KEY, WATCHLIST_WEEKLY_SCOPE } = watchlist;
 
 function activity(entry) {
   const count = (value, complete) => observedCount(complete || value > 0 ? value : null, complete);
@@ -80,13 +80,16 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
       const now = Date.now();
       const observations = entries.map(({ repo, last: stored }) => {
         const last = savedWatchlistObservation(stored);
-        return { repo, stored, last, stale: isStaleWatchlistObservation?.(last, now) ?? false };
+        return {
+          repo, stored, last, stale: isStaleWatchlistObservation?.(last, now) ?? false,
+          freshness: last ? watchlistObservationFreshness?.(last, now) : null
+        };
       });
       const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations.map(({ last }) => last));
       const staleCount = observations.filter(({ stale }) => stale).length;
       weeklySummary.hidden = observations.length === 0;
       updateWeeklyActions(observations.length > missing);
-      weeklyCounts.textContent = `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity · ${missing} without a saved week. Each project uses its own saved UTC window.`;
+      weeklyCounts.textContent = `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity · ${missing} without a saved week. ${WATCHLIST_WEEKLY_SCOPE ?? 'Each project uses its own saved UTC window.'}`;
       if (staleCount) weeklyCounts.textContent += ` Saved observations older than 7 days: ${staleCount}.`;
       list.replaceChildren(...observations.map(watchedItem));
       if (!entries.length) list.append(el('li', 'Your watchlist is empty.', 'small'));
@@ -101,15 +104,16 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
     }
   }
 
-  function watchedItem({ repo, stored, last, stale }) {
+  function watchedItem({ repo, stored, last, stale, freshness }) {
     const item = el('li');
     const name = el('h3');
     name.append(link(repo, `https://github.com/${repo}`));
     item.append(name);
     if (last) {
+      const weeklyRelease = watchlistWeeklyRelease?.(last);
       item.append(el('p', `Last analyzed ${formatDate(last.observedAt)} · ${last.branch || 'No default branch'}`, 'small'));
       const limitations = [
-        stale ? 'Observation older than 7 days' : '',
+        freshness ?? (stale ? 'Observation older than 7 days' : ''),
         last.commitsComplete ? '' : 'Incomplete commit collection',
         last.releasesComplete ? '' : 'Incomplete release collection'
       ].filter(Boolean);
@@ -123,7 +127,8 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
         if (week.rateDelta !== null) item.append(el('p', `Daily rate change from the previous 7-day observation ${dailyRateLabel(week.rateDelta, true)}`, 'small'));
         const evidence = el('p', null, 'watchlist-week-evidence');
         if (week.commit) evidence.append(link('Observed commit', week.commit));
-        if (week.release && week.release !== last.latestRelease?.url) evidence.append(link('Observed release', week.release));
+        const release = weeklyRelease?.url ?? week.release;
+        if (release && release !== last.latestRelease?.url) evidence.append(link('Observed release', release));
         if (evidence.childNodes.length) item.append(evidence);
       }
       if (last.change?.differentSource) item.append(el('p', 'Change since previous analysis Unknown · Default branch or repository changed.', 'small'));
@@ -133,7 +138,8 @@ export function bindWatchlist(root, { currentReport, analyze, compare, quickAdd,
       }
       if (last.latestRelease) {
         const { date, name, url, prerelease } = last.latestRelease;
-        const release = el('p', 'Latest observed public release · ', 'small');
+        const scope = weeklyRelease?.date ? 'saved week' : '30-day collection';
+        const release = el('p', `Latest observed public release in the ${scope} · `, 'small');
         release.append(link(name || 'Open release', url), document.createTextNode(
           ` · ${formatDate(date)}${prerelease ? ' · Prerelease' : ''}`));
         item.append(release);

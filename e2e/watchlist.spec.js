@@ -25,18 +25,24 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
   await expect(watch.getByRole('status')).toBeFocused();
   await expect(watch).toContainText('Saved 7-day observation');
   await expect(watch).toContainText('Daily rate');
+  await expect(watch).toContainText('Observation within the last 7 days');
   await expect(watch.getByRole('region', { name: 'Saved weekly summary' })).toContainText('1 with observed activity');
+  await expect(watch.getByRole('region', { name: 'Saved weekly summary' })).toContainText('1,000 commits and 500 releases');
   await expect(watch.getByRole('link', { name: 'Observed commit' })).toHaveAttribute('href', /^https:\/\/github\.com\/fixture\/project\/commit\/[a-f0-9]{40}$/);
   const latestRelease = watch.getByRole('link', { name: 'Fixture v1' });
   await expect(latestRelease).toHaveAttribute('href', 'https://github.com/fixture/project/releases/tag/v1');
-  await expect(watch.getByText(/Latest observed public release/)).toContainText('Prerelease');
+  await expect(watch.getByText(/Latest observed public release in the saved week/)).toContainText('Prerelease');
   const weeklyDownload = page.waitForEvent('download');
   await watch.getByRole('button', { name: 'Download weekly summary' }).click();
   const summaryFile = await weeklyDownload;
   expect(summaryFile.suggestedFilename()).toBe('memediff-watchlist-weekly.txt');
   const summary = await readFile(await summaryFile.path(), 'utf8');
   expect(summary).toContain(`${repo} · main`);
+  expect(summary).toContain(`Repository: https://github.com/${repo}`);
+  expect(summary).toMatch(/Observed at: \S+Z/);
   expect(summary).toMatch(/UTC window: \S+Z through \S+Z/);
+  expect(summary).toContain('Observation within the last 7 days.');
+  expect(summary).toContain('1,000 commits and 500 releases');
   expect(summary).toContain('Public releases: 1 (complete)');
   expect(summary).toMatch(/Latest observed prerelease: Fixture v1 · \S+Z · https:\/\/github\.com\/fixture\/project\/releases\/tag\/v1/);
 
@@ -254,7 +260,7 @@ test('watchlist shows stale and incomplete observations without fetching', async
   const download = await requested;
   const summary = await readFile(await download.path(), 'utf8');
   expect(summary).toContain('Commits: Unknown (incomplete)');
-  expect(summary.match(/Observation older than 7 days when downloaded\./g)).toHaveLength(1);
+  expect(summary.match(/Observation older than 7 days\./g)).toHaveLength(1);
   expect(api.requests).toEqual([]);
 });
 

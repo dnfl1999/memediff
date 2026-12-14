@@ -6,6 +6,7 @@ import { commitSource } from './sha-explorer.js';
 export const WATCHLIST_KEY = 'memediff:watchlist:v1';
 export const MAX_WATCHLIST = 12;
 export const MAX_WATCHLIST_BACKUP_BYTES = 16 * 1024;
+export const WATCHLIST_WEEKLY_SCOPE = 'Each project uses its own saved UTC window. Observed counts from partial collections are lower bounds. GitHub collection is capped at 1,000 commits and 500 releases per analysis and may stop earlier.';
 const measurement = (count, complete) => complete || count > 0 ? count : null;
 const validId = value => Number.isSafeInteger(value) && value > 0;
 const validCount = (value, complete) => typeof complete === 'boolean' &&
@@ -73,44 +74,60 @@ export function isStaleWatchlistObservation(observation, now) {
   return now - utcMillis(observation?.observedAt) > 7 * DAY;
 }
 
+export function watchlistObservationFreshness(observation, now) {
+  const observedAt = utcMillis(observation?.observedAt);
+  if (!(observedAt <= now)) return 'Observation age unknown';
+  return isStaleWatchlistObservation(observation, now) ? 'Observation older than 7 days' : 'Observation within the last 7 days';
+}
+
+export function watchlistWeeklyRelease(observation) {
+  const { week, latestRelease } = observation;
+  if (!week?.release) return null;
+  return latestRelease && utcMillis(latestRelease.date) >= utcMillis(week.since) ? latestRelease : { url: week.release };
+}
+
 function coveredCount(count, complete) {
   return `${observedCount(measurement(count, complete), complete)} (${complete ? 'complete' : 'incomplete'})`;
 }
 
 export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
   const entries = readWatchlist(storage);
-  const weeks = entries.map(({ last }) => savedWatchlistObservation(last)).filter(last => last?.week);
+  const observations = entries.map(({ last }) => savedWatchlistObservation(last));
+  const weeks = observations.filter(last => last?.week);
   if (!weeks.length) return null;
+  const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations);
   const lines = [
     'MemeDiff saved Watchlist weekly summary',
-    'Each project uses its own saved UTC window. An “observed” count with incomplete collection is a lower bound.',
-    `Projects without saved weeks omitted: ${entries.length - weeks.length}`
+    WATCHLIST_WEEKLY_SCOPE,
+    `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity`,
+    `Projects without saved weeks omitted: ${missing}`
   ];
   for (const observation of weeks) {
-    const { repo, branch, observedAt, week, change, latestRelease, commitsComplete, releasesComplete } = observation;
+    const { repo, branch, observedAt, week, change, commitsComplete, releasesComplete } = observation;
     const duration = utcMillis(observedAt) - utcMillis(week.since);
     const rate = dailyCommitRate(week.commits, duration, commitsComplete);
     lines.push(
       '',
       `${repo} · ${branch ?? 'No default branch'}`,
+      `Repository: https://github.com/${repo}`,
+      `Observed at: ${observedAt}`,
       `UTC window: ${week.since} through ${observedAt}`,
+      `${watchlistObservationFreshness(observation, now)}.`,
       `Commits: ${coveredCount(week.commits, commitsComplete)}`,
       `Public releases: ${coveredCount(week.releases, releasesComplete)}`,
       `Daily commit rate: ${dailyRateLabel(rate)}`
     );
-    if (isStaleWatchlistObservation(observation, now)) lines.push('Observation older than 7 days when downloaded.');
     if (week.rateDelta !== null) {
       lines.push(`Daily rate change from the saved week ending ${change.previousAt}: ${dailyRateLabel(week.rateDelta, true)}`);
     }
     if (week.commit) lines.push(`Observed commit: ${week.commit}`);
-    if (week.release) {
-      if (latestRelease && utcMillis(latestRelease.date) >= utcMillis(week.since)) {
-        const name = latestRelease.name.replace(/\s+/g, ' ') || 'Untitled release';
-        const kind = latestRelease.prerelease ? 'prerelease' : 'release';
-        lines.push(`Latest observed ${kind}: ${name} · ${latestRelease.date} · ${latestRelease.url}`);
-      } else {
-        lines.push(`Observed release: ${week.release}`);
-      }
+    const release = watchlistWeeklyRelease(observation);
+    if (release?.date) {
+      const name = release.name.replace(/\s+/g, ' ') || 'Untitled release';
+      const kind = release.prerelease ? 'prerelease' : 'release';
+      lines.push(`Latest observed ${kind}: ${name} · ${release.date} · ${release.url}`);
+    } else if (release) {
+      lines.push(`Observed release: ${release.url}`);
     }
     if (change?.differentSource) {
       lines.push(`Change since ${change.previousAt}: Unknown (default branch or repository changed)`);

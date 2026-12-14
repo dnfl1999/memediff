@@ -155,8 +155,12 @@ test('weekly download preserves separate UTC windows, coverage, changes and sour
   recordWatchedObservation(local, repo, snapshot);
   const before = local.getItem(WATCHLIST_KEY);
   const content = exportWatchlistWeeklySummary(local, later);
+  assert.ok(content.includes('1 with observed activity · 1 with confirmed zero activity · 0 with unknown activity'));
+  assert.ok(content.includes('GitHub collection is capped at 1,000 commits and 500 releases per analysis'));
   assert.ok(content.includes('Projects without saved weeks omitted: 1'));
   assert.ok(!content.includes('fixture/no-observation'));
+  assert.ok(content.includes(`Repository: https://github.com/${repo}`));
+  assert.ok(content.includes(`Observed at: ${iso(later)}`));
   assert.ok(content.includes(`UTC window: ${iso(later - 7 * DAY)} through ${iso(later)}`));
   assert.ok(content.includes(`UTC window: ${iso(first - 6 * DAY)} through ${iso(first + DAY)}`));
   assert.ok(content.includes('Commits: 1 observed (incomplete)'));
@@ -194,8 +198,11 @@ test('weekly download flags older observations and excludes unrelated private fi
 
   const atBoundary = exportWatchlistWeeklySummary(local, boundary);
   const afterBoundary = exportWatchlistWeeklySummary(local, boundary + 1);
+  const beforeObservation = exportWatchlistWeeklySummary(local, first - 1);
   assert.doesNotMatch(atBoundary, /Observation older than 7 days/);
-  assert.match(afterBoundary, /Observation older than 7 days when downloaded/);
+  assert.match(atBoundary, /Observation within the last 7 days\./);
+  assert.match(afterBoundary, /Observation older than 7 days\./);
+  assert.match(beforeObservation, /Observation age unknown\./);
   assert.doesNotMatch(afterBoundary, /private-token-fixture|private-address@example\.com|access_token|Observed release:/);
   assert.ok(afterBoundary.includes(`Observed commit: https://github.com/${repo}/commit/${snapshot.commits[0].sha}`));
 });
