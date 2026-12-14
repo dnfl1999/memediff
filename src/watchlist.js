@@ -87,7 +87,7 @@ export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
     `Projects without saved weeks omitted: ${entries.length - weeks.length}`
   ];
   for (const observation of weeks) {
-    const { repo, branch, observedAt, week, change, commitsComplete, releasesComplete } = observation;
+    const { repo, branch, observedAt, week, change, latestRelease, commitsComplete, releasesComplete } = observation;
     const duration = utcMillis(observedAt) - utcMillis(week.since);
     const rate = dailyCommitRate(week.commits, duration, commitsComplete);
     lines.push(
@@ -103,7 +103,15 @@ export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
       lines.push(`Daily rate change from the saved week ending ${change.previousAt}: ${dailyRateLabel(week.rateDelta, true)}`);
     }
     if (week.commit) lines.push(`Observed commit: ${week.commit}`);
-    if (week.release) lines.push(`Observed release: ${week.release}`);
+    if (week.release) {
+      if (latestRelease && utcMillis(latestRelease.date) >= utcMillis(week.since)) {
+        const name = latestRelease.name.replace(/\s+/g, ' ') || 'Untitled release';
+        const kind = latestRelease.prerelease ? 'prerelease' : 'release';
+        lines.push(`Latest observed ${kind}: ${name} · ${latestRelease.date} · ${latestRelease.url}`);
+      } else {
+        lines.push(`Observed release: ${week.release}`);
+      }
+    }
     if (change?.differentSource) {
       lines.push(`Change since ${change.previousAt}: Unknown (default branch or repository changed)`);
     } else if (change) {

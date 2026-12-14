@@ -38,7 +38,7 @@ test('report shortcuts save the weekly observation and prefill comparison and sh
   expect(summary).toContain(`${repo} · main`);
   expect(summary).toMatch(/UTC window: \S+Z through \S+Z/);
   expect(summary).toContain('Public releases: 1 (complete)');
-  expect(summary).toContain('Observed release: https://github.com/fixture/project/releases/tag/v1');
+  expect(summary).toMatch(/Latest observed prerelease: Fixture v1 · \S+Z · https:\/\/github\.com\/fixture\/project\/releases\/tag\/v1/);
 
   const copySummary = watch.getByRole('button', { name: 'Copy weekly summary' });
   await page.evaluate(() => {

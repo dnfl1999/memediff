@@ -149,7 +149,10 @@ test('weekly download preserves separate UTC windows, coverage, changes and sour
   addWatchedRepo(local, repo, report(first));
   addWatchedRepo(local, other, { ...report(first + DAY), repo: other });
   const later = first + 31 * DAY;
-  recordWatchedObservation(local, repo, report(later, { commits: [later], releases: [later], complete: false }));
+  const snapshot = report(later, { commits: [later], releases: [later], complete: false });
+  snapshot.releases[0].name = 'Release candidate\n 2';
+  snapshot.releases[0].prerelease = true;
+  recordWatchedObservation(local, repo, snapshot);
   const before = local.getItem(WATCHLIST_KEY);
   const content = exportWatchlistWeeklySummary(local, later);
   assert.ok(content.includes('Projects without saved weeks omitted: 1'));
@@ -162,8 +165,20 @@ test('weekly download preserves separate UTC windows, coverage, changes and sour
   assert.ok(content.includes(`Since previous observation at ${iso(first)}: 1 observed (incomplete) commits · 1 observed (incomplete) public releases`));
   assert.ok(content.includes('Earlier dates are outside the current collection.'));
   assert.ok(content.includes(`Observed commit: https://github.com/${repo}/commit/${'1'.padStart(40, '0')}`));
-  assert.ok(content.includes(`Observed release: https://github.com/${repo}/releases/tag/v1`));
+  assert.ok(content.includes(`Latest observed prerelease: Release candidate 2 · ${iso(later)} · https://github.com/${repo}/releases/tag/v1`));
   assert.equal(local.getItem(WATCHLIST_KEY), before);
+});
+
+test('weekly text omits releases outside the saved week and retains legacy evidence links', () => {
+  const local = storage();
+  addWatchedRepo(local, repo, report(first, { releases: [first - 8 * DAY] }));
+  assert.doesNotMatch(exportWatchlistWeeklySummary(local, first), /Observed release:|Latest observed/);
+
+  recordWatchedObservation(local, repo, report(first + DAY, { releases: [first] }));
+  const entries = readWatchlist(local);
+  delete entries[0].last.latestRelease;
+  local.setItem(WATCHLIST_KEY, JSON.stringify(entries));
+  assert.match(exportWatchlistWeeklySummary(local, first + DAY), /Observed release: https:\/\/github\.com\/fixture\/project\/releases\/tag\/v1/);
 });
 
 test('weekly download flags older observations and excludes unrelated private fields', () => {
