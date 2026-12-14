@@ -7,17 +7,30 @@ test('project documentation suggestions name the source without querying GitHub'
   await open(page);
   const input = page.getByLabel('GitHub project name');
   const documented = page.getByRole('region', { name: 'Repositories linked by project docs' });
+  for (const ticker of ['BTC', 'ETH', 'SOL', 'ARB']) {
+    await input.fill(ticker);
+    await expect(documented).toBeHidden();
+  }
+  await input.fill('Bitcoin Core');
+  await expect(documented.getByRole('button', { name: 'Use bitcoin/bitcoin' })).toBeVisible();
+  await expect(documented).toContainText('Bitcoin full-node and wallet implementation');
   await input.fill('Solana');
-  await expect(documented).toBeHidden();
+  await expect(documented.getByRole('button')).toHaveText(['Use anza-xyz/agave', 'Use anza-xyz/kit']);
+  await expect(documented).toContainText('Solana validator client');
+  await expect(documented).toContainText('TypeScript SDK for building Solana applications');
   await input.fill('  Anza   AGAVE ');
   await expect(documented.getByRole('link', { name: 'Project documentation' }))
     .toHaveAttribute('href', 'https://docs.anza.xyz/cli/install#download-prebuilt-binaries');
   await expect(documented.getByRole('link', { name: 'View on GitHub' }))
     .toHaveAttribute('href', 'https://github.com/anza-xyz/agave');
-  await expect(documented).toContainText('Source checked 2026-12-14');
+  await expect(documented).toContainText('Project documentation link verified 2026-12-14');
   await input.fill('A different Agave');
   await expect(documented).toBeHidden();
-  await input.fill('go-ethereum');
+  await input.fill('Arbitrum');
+  await expect(documented.getByRole('button', { name: 'Use OffchainLabs/nitro' })).toBeVisible();
+  await expect(documented).toContainText('Node software for Arbitrum chains');
+  await input.fill('Ethereum');
+  await expect(documented).toContainText('Go implementation of an Ethereum execution client');
   await openAdvanced(page);
   await page.locator('#token').fill(ca);
   await documented.getByRole('button', { name: 'Use ethereum/go-ethereum' }).click();

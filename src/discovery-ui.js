@@ -36,7 +36,7 @@ if (documented) {
       documentation.target = '_blank';
       documentation.rel = 'noopener noreferrer';
       item.append(node('p', `${name} · ${scope}`), use, link('View on GitHub', `https://github.com/${repo}`),
-        documentation, node('small', `Source checked ${checked}`));
+        documentation, node('small', `Project documentation link verified ${checked}`));
       return item;
     }));
   }
