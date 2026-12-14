@@ -42,7 +42,11 @@
         </form>
         <details id="repository-search" class="discovery repository-search">
           <summary>Search by name</summary>
-          <form id="repo-search" novalidate><label for="search-name">GitHub project name</label><div class="search-row"><input id="search-name" placeholder="e.g. memediff" maxlength="80" autocomplete="off"><button id="search-submit" type="submit">Search GitHub</button></div><p class="small">Shows up to 10 public repositories.</p></form>
+          <form id="repo-search" novalidate><label for="search-name">GitHub project name</label><div class="search-row"><input id="search-name" placeholder="e.g. Agave or memediff" maxlength="80" autocomplete="off" aria-describedby="search-help"><button id="search-submit" type="submit">Search GitHub</button></div><p id="search-help" class="small">Try Agave, Foundry, or Geth for a repository linked by its project docs. GitHub search shows up to 10 public matches.</p></form>
+          <section id="documented-repositories" aria-labelledby="documented-repositories-heading" hidden>
+            <h3 id="documented-repositories-heading">Repositories linked by project docs</h3>
+            <ul class="discovery-results" aria-live="polite"></ul>
+          </section>
           <div id="discovery-status" role="status" aria-live="polite"></div><ul id="discovery-results" class="discovery-results"></ul>
         </details>
         <p id="repo-share-prefill" class="small" role="status" aria-live="polite"></p>

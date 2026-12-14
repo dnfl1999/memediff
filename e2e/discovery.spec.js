@@ -1,6 +1,32 @@
 import {test,expect,mockGitHub,downloadReport,analyze,openAdvanced} from './helpers.js';
 const ca='DPcyk5GUWkjtZV6PXzrxsAyAUKGZ4pkUsHb9cFnBfork';
 async function open(page){await page.goto('./');await page.locator('#repository-search > summary').click();}
+test('project documentation suggestions name the source without querying GitHub', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await open(page);
+  const input = page.getByLabel('GitHub project name');
+  const documented = page.getByRole('region', { name: 'Repositories linked by project docs' });
+  await input.fill('Solana');
+  await expect(documented).toBeHidden();
+  await input.fill('  Anza   AGAVE ');
+  await expect(documented.getByRole('link', { name: 'Project documentation' }))
+    .toHaveAttribute('href', 'https://docs.anza.xyz/cli/install#download-prebuilt-binaries');
+  await expect(documented.getByRole('link', { name: 'View on GitHub' }))
+    .toHaveAttribute('href', 'https://github.com/anza-xyz/agave');
+  await expect(documented).toContainText('Source checked 2026-12-14');
+  await input.fill('A different Agave');
+  await expect(documented).toBeHidden();
+  await input.fill('go-ethereum');
+  await openAdvanced(page);
+  await page.locator('#token').fill(ca);
+  await documented.getByRole('button', { name: 'Use ethereum/go-ethereum' }).click();
+  await expect(page.locator('#repo')).toHaveValue('ethereum/go-ethereum');
+  await expect(page.locator('#repo')).toBeFocused();
+  await expect(page.locator('#token')).toHaveValue('');
+  expect(api.requests).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
 test('name search supports keyboard selection, safe text and existing analysis',async({page},info)=>{
  if(info.project.name==='mobile')await page.setViewportSize({width:360,height:800});
  const api=await mockGitHub(page);let searches=0;
