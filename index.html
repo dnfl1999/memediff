@@ -93,9 +93,10 @@
         </div>
       </section>
       <ul class="watchlist-items"></ul>
+      <p id="watchlist-backup-scope" class="small">Watchlist backups contain repository names only. Observations are stored in this browser.</p>
       <div class="actions">
-        <button id="watchlist-export" type="button" disabled>Export watchlist</button>
-        <button id="watchlist-import" type="button">Import watchlist</button>
+        <button id="watchlist-export" type="button" aria-describedby="watchlist-backup-scope" disabled>Export watchlist</button>
+        <button id="watchlist-import" type="button" aria-describedby="watchlist-backup-scope">Import watchlist</button>
         <input id="watchlist-file" type="file" accept=".json,application/json" aria-label="MemeDiff watchlist backup" hidden>
       </div>
     </details>

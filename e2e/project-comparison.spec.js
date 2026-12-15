@@ -78,6 +78,39 @@ test('equal inputs are rejected and missing projects remain unknown beside avail
   await expect(page.locator('#analyze')).toBeEnabled();
 });
 
+for (const { status, reason } of [{ status: 429, reason: 'rate-limited' }, { status: 500, reason: 'interrupted' }]) {
+  test(`an earlier Watchlist observation survives a ${reason} comparison`, async ({page, diagnostics}) => {
+    diagnostics.expectedStatuses = [status];
+    const {panel, requests} = await setup(page);
+    const watch = page.locator('#watchlist');
+    await watch.locator('summary').click();
+    await watch.getByRole('textbox', {name: 'GitHub repository to watch'}).fill('fixture/alpha');
+    await watch.getByRole('button', {name: 'Add repository'}).click();
+    await watch.getByRole('button', {name: 'Analyze fixture/alpha', exact: true}).click();
+    await expect(watch).toContainText('30-day observation · 1 commit · 1 public release');
+    const key = 'memediff:watchlist:v1';
+    const before = await page.evaluate(key => localStorage.getItem(key), key);
+    const collected = requests.length;
+    await page.clock.setFixedTime(now + day);
+    await page.route(/\/repos\/fixture\/alpha\/releases\?/, route => {
+      requests.push(new URL(route.request().url()));
+      return route.fulfill({ status, headers: status === 429 ? { 'Retry-After': '60' } : {}, json: {} });
+    });
+    await panel.getByLabel('GitHub repository A').fill('fixture/alpha');
+    await panel.getByLabel('GitHub repository B').fill('fixture/beta');
+    await panel.getByRole('button', {name: 'Compare projects'}).click();
+    await expect(panel.getByRole('article', {name: 'fixture/alpha comparison'}).locator('dd').nth(1)).toHaveText('Unknown');
+    const beta = panel.getByRole('article', {name: 'fixture/beta comparison'});
+    if (status === 429) await expect(beta).toContainText('Unknown');
+    else await expect(beta.locator('dd').first()).toHaveText('3');
+    const after = await page.evaluate(key => navigator.locks.request(key, () => localStorage.getItem(key)), key);
+    expect(after).toBe(before);
+    const expected = ['/repos/fixture/alpha', '/repos/fixture/alpha/commits', '/repos/fixture/alpha/releases'];
+    if (status === 500) expected.push('/repos/fixture/beta', '/repos/fixture/beta/commits', '/repos/fixture/beta/releases');
+    expect(requests.slice(collected).map(url => url.pathname)).toEqual(expected);
+  });
+}
+
 test('a shared comparison restores projects and period before any GitHub request', async ({page}, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({width: 360, height: 800});
   const {panel, requests} = await setup(page);

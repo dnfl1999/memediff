@@ -244,7 +244,7 @@ export function removeWatchedRepo(storage, repo) {
   if (retained.length !== entries.length) save(storage, retained);
 }
 
-export function recordWatchedObservation(storage, requestedRepo, report) {
+export function recordWatchedObservation(storage, requestedRepo, report, { preserveOnIncomplete = false } = {}) {
   const entries = readWatchlist(storage);
   const identity = validId(report.repositoryId) ? report.repositoryId : null;
   const related = entries.map(entry => ({ entry, last: savedWatchlistObservation(entry.last) }))
@@ -259,6 +259,7 @@ export function recordWatchedObservation(storage, requestedRepo, report) {
   if (utcMillis(newest?.observedAt) >= utcMillis(report.fetchedAt)) return false;
   const last = observation(report, newest);
   if (!last) return false;
+  if (preserveOnIncomplete && newest && (!last.commitsComplete || !last.releasesComplete)) return false;
   const aliases = new Set(related.map(row => row.entry));
   const first = related[0].entry;
   save(storage, entries.filter(entry => entry === first || !aliases.has(entry))
@@ -285,6 +286,6 @@ export function importWatchlist(storage, text) {
   if (entries.length + added.length > MAX_WATCHLIST) {
     throw new Error(`Import would exceed the ${MAX_WATCHLIST}-repository limit. Remove entries and try again.`);
   }
-  if (added.length) save(storage, [...entries, ...added.map(repo => ({ repo, last: null }))]);
+  if (added.length) save(storage, [...entries, ...added.map(repo => ({ repo, last: null, restored: true }))]);
   return { added: added.length, existing: incoming.length - added.length };
 }

@@ -228,6 +228,27 @@ test('a reused repository name cannot replace saved activity from a different ID
   assert.equal(local.getItem(WATCHLIST_KEY), original);
 });
 
+test('an interrupted comparison preserves saved coverage and can save a first partial observation', () => {
+  const local = storage();
+  addWatchedRepo(local, repo, report(first));
+  const original = local.getItem(WATCHLIST_KEY);
+  const next = report(first + DAY, { commits: [first + DAY] });
+  const interrupted = { ...next, coverage: { ...next.coverage, releases: false } };
+  const options = { preserveOnIncomplete: true };
+  assert.equal(recordWatchedObservation(local, repo, interrupted, options), false);
+  assert.equal(local.getItem(WATCHLIST_KEY), original);
+  assert.equal(recordWatchedObservation(local, repo, next, options), true);
+  assert.equal(readWatchlist(local)[0].last.observedAt, iso(first + DAY));
+
+  const fresh = storage();
+  addWatchedRepo(fresh, repo);
+  assert.equal(recordWatchedObservation(fresh, repo, interrupted, options), true);
+  const { last } = readWatchlist(fresh)[0];
+  assert.equal(last.commits, 1);
+  assert.equal(last.releases, null);
+  assert.equal(last.releasesComplete, false);
+});
+
 test('backup files contain names only, merge duplicates and preserve existing observations', () => {
   const local = storage();
   addWatchedRepo(local, repo, { ...report(first), token: 'private-input', repositoryId: 13 });
@@ -235,8 +256,15 @@ test('backup files contain names only, merge duplicates and preserve existing ob
   assert.deepEqual(JSON.parse(exportWatchlist(local)), { schema: 1, repositories: [repo] });
   const file = JSON.stringify({ schema: 1, repositories: ['https://github.com/Fixture/Project', 'ALPHA/Repo', 'alpha/repo'] });
   assert.deepEqual(importWatchlist(local, file), { added: 1, existing: 1 });
-  assert.deepEqual(readWatchlist(local), [initial, { repo: 'alpha/repo', last: null }]);
+  const restored = { repo: 'alpha/repo', last: null, restored: true };
+  assert.deepEqual(readWatchlist(local), [initial, restored]);
+  assert.deepEqual(JSON.parse(exportWatchlist(local)), { schema: 1, repositories: [repo, restored.repo] });
   assert.deepEqual(importWatchlist(local, file), { added: 0, existing: 2 });
+  assert.deepEqual(readWatchlist(local), [initial, restored]);
+  assert.equal(recordWatchedObservation(local, restored.repo, { ...report(first + DAY), repo: restored.repo }), true);
+  const analyzed = readWatchlist(local)[1];
+  assert.equal(analyzed.last.observedAt, iso(first + DAY));
+  assert.equal(analyzed.restored, undefined);
 });
 
 test('invalid or oversized merges leave the stored watchlist untouched', () => {

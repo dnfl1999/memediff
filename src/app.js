@@ -30,10 +30,11 @@ const projectComparison = bindProjectComparison($('compare-projects'), {
     return () => lockAnalysis(false);
   },
   openReport: openCollectedReport,
-  record: (repo, snapshot) => recordWatchlist(repo, snapshot)
+  record: (repo, snapshot, options) => recordWatchlist(repo, snapshot, options)
 });
 const recordWatchlist = bindWatchlist($('watchlist'), {
   currentReport: () => report,
+  wasAnalysisCanceled: () => queryState === 'canceled',
   quickAdd: $('watch-current'),
   openLink: $('open-watchlist'),
   compare: openProjectComparison,

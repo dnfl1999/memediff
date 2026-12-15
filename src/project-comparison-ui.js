@@ -146,7 +146,11 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
       const comparison = await compareProjects(first.value, second.value, { signal });
       signal.throwIfAborted();
       applied = comparison;
-      for (const row of applied.projects) if (row.report) record(row.repo, row.report);
+      for (const row of applied.projects) {
+        if (row.report) {
+          record(row.repo, row.report, { preserveOnIncomplete: Boolean(row.rateLimit) || row.collectionInterrupted });
+        }
+      }
       render();
       const available = applied.projects.filter(row => hasActivityObservation(row.report)).length;
       say(available === 2 ? 'Project comparison ready.' : 'Some GitHub reports are unavailable. See the results for details.', available !== 2);
