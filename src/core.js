@@ -12,7 +12,9 @@ export function parseRepo(value) {
     if (!match) throw new Error('Use https://github.com/owner/repo without credentials, query parameters, fragments or subpaths.');
     input = match[1];
   }
-  input = input.replace(/\.git$/, '');
+  input = input.replace(/\.git$/i, '');
+  // Saved names are parsed again on load. A second suffix would change their identity.
+  if (/\.git$/i.test(input)) throw new Error('Use a repository name with at most one .git suffix.');
   const parts = input.split('/');
   if (parts.length !== 2 || !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(parts[0]) || !/^[a-zA-Z0-9_.-]{1,100}$/.test(parts[1]) || /^\.{1,2}$/.test(parts[1])) throw new Error('Enter a GitHub repository URL or owner/repo. Subpaths are not supported.');
   return parts.join('/').toLowerCase();

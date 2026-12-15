@@ -192,3 +192,15 @@ for (const [name, message, status, expectedCalls, complete, headers, recover] of
   });
 }
 
+test('clone suffix normalization is case insensitive and stable when parsed again', () => {
+  for (const suffix of ['.git', '.GIT', '.GiT']) {
+    for (const prefix of ['Owner/Name', 'https://github.com/Owner/Name']) {
+      const normalized = parseRepo(prefix + suffix);
+      assert.equal(normalized, 'owner/name');
+      assert.equal(parseRepo(normalized), normalized);
+      assert.throws(() => parseRepo(prefix + suffix + '.git'));
+    }
+  }
+  assert.equal(parseRepo('owner/name.git-tools'), 'owner/name.git-tools');
+  assert.throws(() => parseRepo('https://github.com/Owner/.GIT'));
+});

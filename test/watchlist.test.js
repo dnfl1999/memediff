@@ -281,3 +281,20 @@ test('invalid or oversized merges leave the stored watchlist untouched', () => {
     assert.equal(local.getItem(WATCHLIST_KEY), before);
   }
 });
+
+test('mixed case clone URLs keep the watchlist and its previous observation readable', () => {
+  const local = storage();
+  addWatchedRepo(local, repo, report(first, { commits: [first] }));
+  const [saved] = readWatchlist(local);
+  assert.ok(saved.last);
+  assert.equal(addWatchedRepo(local, 'https://github.com/Fixture/Other.GiT'), 'fixture/other');
+  assert.deepEqual(readWatchlist(local)[0], saved);
+  assert.deepEqual(JSON.parse(exportWatchlist(local)).repositories, [repo, 'fixture/other']);
+  const original = local.getItem(WATCHLIST_KEY);
+  assert.throws(() => addWatchedRepo(local, 'fixture/other.GIT'), /already/);
+  assert.throws(() => addWatchedRepo(local, 'fixture/next.git.GIT'));
+  assert.throws(() => importWatchlist(local, JSON.stringify({
+    schema: 1, repositories: ['fixture/new', 'fixture/next.Git.git']
+  })));
+  assert.equal(local.getItem(WATCHLIST_KEY), original);
+});
