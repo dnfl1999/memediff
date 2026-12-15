@@ -40,6 +40,32 @@ test('project documentation suggestions name the source without querying GitHub'
   expect(api.requests).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('web project names offer documented repositories and the recorded Vite case', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await open(page);
+  const input = page.getByLabel('GitHub project name');
+  const documented = page.getByRole('region', { name: 'Repositories linked by project docs' });
+  for (const [name, repo, source] of [
+    ['React', 'react/react', 'https://react.dev/versions#changelog'],
+    ['Vue.js', 'vuejs/core', 'https://vuejs.org/about/releases.html#pre-releases'],
+    ['Next JS', 'vercel/next.js', 'https://nextjs.org/governance#additional-resources'],
+    ['Vite', 'vitejs/vite', 'https://vite.dev/guide/#using-unreleased-commits']
+  ]) {
+    await input.fill(name);
+    await expect(documented.getByRole('button')).toHaveText(`Use ${repo}`);
+    await expect(documented.getByRole('link', { name: 'Project documentation' })).toHaveAttribute('href', source);
+  }
+  await documented.getByRole('link', { name: 'Read the recorded Vite case study' }).click();
+  const reopen = page.getByRole('link', { name: 'Open Vite in MemeDiff' });
+  await expect(reopen).toBeVisible();
+  await reopen.click();
+  await expect(page.locator('#repo')).toHaveValue('vitejs/vite');
+  await expect(page.locator('#report')).toBeHidden();
+  expect(api.requests).toEqual([]);
+});
+
 test('name search supports keyboard selection, safe text and existing analysis',async({page},info)=>{
  if(info.project.name==='mobile')await page.setViewportSize({width:360,height:800});
  const api=await mockGitHub(page);let searches=0;

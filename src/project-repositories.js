@@ -46,6 +46,39 @@ const repositories = [
     scope: 'Node software for Arbitrum chains',
     source: 'https://docs.arbitrum.io/run-a-node/nitro/build-nitro-locally#step-2-download-the-nitro-source-code',
     checked: '2026-12-14'
+  },
+  {
+    name: 'Vite',
+    aliases: ['vite'],
+    repo: 'vitejs/vite',
+    scope: 'Frontend build tool and development server',
+    source: 'https://vite.dev/guide/#using-unreleased-commits',
+    checked: '2026-12-15',
+    caseStudy: './cases/vite.html'
+  },
+  {
+    name: 'React',
+    aliases: ['react', 'react.js', 'reactjs'],
+    repo: 'react/react',
+    scope: 'Library for building user interfaces',
+    source: 'https://react.dev/versions#changelog',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'Vue',
+    aliases: ['vue', 'vue.js', 'vuejs', 'vue 3'],
+    repo: 'vuejs/core',
+    scope: 'Core framework for Vue 3 user interfaces',
+    source: 'https://vuejs.org/about/releases.html#pre-releases',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'Next.js',
+    aliases: ['next.js', 'nextjs', 'next js'],
+    repo: 'vercel/next.js',
+    scope: 'React framework for web applications',
+    source: 'https://nextjs.org/governance#additional-resources',
+    checked: '2026-12-15'
   }
 ];
 

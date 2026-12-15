@@ -26,7 +26,7 @@ if (documented) {
   function renderDocumentedRepositories() {
     const matches = documentedRepositories(searchName.value);
     documented.hidden = matches.length === 0;
-    results.replaceChildren(...matches.map(({ name, repo, scope, source, checked }) => {
+    results.replaceChildren(...matches.map(({ name, repo, scope, source, checked, caseStudy }) => {
       const item = node('li', '');
       const use = node('button', `Use ${repo}`);
       use.type = 'button';
@@ -35,8 +35,13 @@ if (documented) {
       documentation.href = source;
       documentation.target = '_blank';
       documentation.rel = 'noopener noreferrer';
-      item.append(node('p', `${name} · ${scope}`), use, link('View on GitHub', `https://github.com/${repo}`),
-        documentation, node('small', `Project documentation link verified ${checked}`));
+      item.append(node('p', `${name} · ${scope}`), use, link('View on GitHub', `https://github.com/${repo}`), documentation);
+      if (caseStudy) {
+        const recorded = node('a', `Read the recorded ${name} case study`);
+        recorded.href = caseStudy;
+        item.append(recorded);
+      }
+      item.append(node('small', `Project documentation link verified ${checked}`));
       return item;
     }));
   }
