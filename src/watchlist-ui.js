@@ -25,6 +25,8 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
   const list = root.querySelector('ul');
   const weeklySummary = root.querySelector('#watchlist-weekly-summary');
   const weeklyCounts = weeklySummary.querySelector('p');
+  const staleCountNote = document.createTextNode('');
+  const ageLabels = new Map();
   const canExportWeek = typeof exportWatchlistWeeklySummary === 'function';
   const weeklyDownload = weeklySummary.querySelector('#watchlist-weekly-download');
   const weeklyCopy = canExportWeek ? weeklySummary.querySelector('#watchlist-weekly-copy') : null;
@@ -74,25 +76,44 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     }
   }
 
+  function refreshAges(now = Date.now()) {
+    if (!root.open) return;
+    let staleCount = 0;
+    for (const [last, label] of ageLabels) {
+      const stale = isStaleWatchlistObservation?.(last, now);
+      if (stale) staleCount++;
+      const limitations = [
+        watchlistObservationFreshness?.(last, now) ?? (stale ? 'Observation older than 7 days' : ''),
+        last.commitsComplete ? '' : 'Incomplete commit collection',
+        last.releasesComplete ? '' : 'Incomplete release collection'
+      ].filter(Boolean);
+      label.textContent = limitations.join(' · ');
+      label.hidden = !limitations.length;
+    }
+    staleCountNote.data = staleCount ? ` Saved observations older than 7 days: ${staleCount}.` : '';
+  }
+
+  function weeklyText() {
+    const now = Date.now();
+    refreshAges(now);
+    return exportWatchlistWeeklySummary(localStorage, now);
+  }
+
   function render() {
+    ageLabels.clear();
     if (!root.open) return;
     try {
       const entries = readWatchlist(localStorage);
-      const now = Date.now();
-      const observations = entries.map(({ repo, last: stored, restored }) => {
-        const last = savedWatchlistObservation(stored);
-        return {
-          repo, stored, restored, last, stale: isStaleWatchlistObservation?.(last, now) ?? false,
-          freshness: last ? watchlistObservationFreshness?.(last, now) : null
-        };
-      });
+      const observations = entries.map(({ repo, last: stored, restored }) => ({
+        repo, stored, restored, last: savedWatchlistObservation(stored)
+      }));
       const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations.map(({ last }) => last));
-      const staleCount = observations.filter(({ stale }) => stale).length;
       weeklySummary.hidden = observations.length === 0;
       updateWeeklyActions(observations.length > missing);
       weeklyCounts.textContent = `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity · ${missing} without a saved week. ${WATCHLIST_WEEKLY_SCOPE ?? 'Each project uses its own saved UTC window.'}`;
-      if (staleCount) weeklyCounts.textContent += ` Saved observations older than 7 days: ${staleCount}.`;
+      weeklyCounts.append(staleCountNote);
       list.replaceChildren(...observations.map(watchedItem));
+      refreshAges();
       if (!entries.length) list.append(el('li', 'Your watchlist is empty.', 'small'));
       if (backup) backup.disabled = !entries.length;
     } catch {
@@ -105,7 +126,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     }
   }
 
-  function watchedItem({ repo, stored, restored, last, stale, freshness }) {
+  function watchedItem({ repo, stored, restored, last }) {
     const item = el('li');
     const name = el('h3');
     name.append(link(repo, `https://github.com/${repo}`));
@@ -122,12 +143,9 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
       }
       const weeklyRelease = watchlistWeeklyRelease?.(last);
       item.append(el('p', `Last analyzed ${formatDate(last.observedAt)} · ${last.branch || 'No default branch'}`, 'small'));
-      const limitations = [
-        freshness ?? (stale ? 'Observation older than 7 days' : ''),
-        last.commitsComplete ? '' : 'Incomplete commit collection',
-        last.releasesComplete ? '' : 'Incomplete release collection'
-      ].filter(Boolean);
-      if (limitations.length) item.append(el('p', limitations.join(' · '), 'small'));
+      const ageLabel = el('p', null, 'small');
+      ageLabels.set(last, ageLabel);
+      item.append(ageLabel);
       if (last.week) {
         const week = last.week;
         const duration = Date.parse(last.observedAt) - Date.parse(week.since);
@@ -218,6 +236,10 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
   }
 
   root.addEventListener('toggle', render);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshAges();
+  });
+  window.addEventListener('pageshow', () => refreshAges());
   function openFromHash() {
     if (window.location.hash === '#watchlist') root.open = true;
   }
@@ -252,7 +274,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
       if (copyingWeekly) return;
       let summary;
       try {
-        summary = exportWatchlistWeeklySummary(localStorage);
+        summary = weeklyText();
       } catch {
         say('Could not read the weekly summary in this browser.', true);
         return;
@@ -285,7 +307,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
 
   function downloadWeek() {
     try {
-      const summary = exportWatchlistWeeklySummary(localStorage);
+      const summary = weeklyText();
       if (!summary) {
         render();
         say('No saved weekly observations to download.', true);

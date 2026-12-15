@@ -245,6 +245,7 @@ test('watchlist shows stale and incomplete observations without fetching', async
     localStorage.setItem('memediff:watchlist:v1', JSON.stringify([
       observation('fixture/stale', now - 7 * day - 1, false),
       observation('fixture/current', now - 7 * day, true),
+      observation('fixture/recent', now - 6 * day, true),
       { repo: 'fixture/unavailable', last: { observedAt: 'invalid' } }
     ]));
   }, { now: base, day });
@@ -261,12 +262,25 @@ test('watchlist shows stale and incomplete observations without fetching', async
   const unavailable = rows.filter({ has: page.getByRole('heading', { name: 'fixture/unavailable', exact: true }) });
   await expect(unavailable).toContainText('Saved observation unavailable.');
 
+  const storageBefore = await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'));
+  const analyzeAgain = current.getByRole('button', { name: 'Analyze again fixture/current' });
+  await analyzeAgain.focus();
+  await page.clock.setFixedTime(base + 1);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(current).toContainText('Observation older than 7 days');
+  await expect(watch).toContainText('Saved observations older than 7 days: 2.');
+  await expect(analyzeAgain).toBeFocused();
+
+  await page.clock.setFixedTime(base + day + 1);
   const requested = page.waitForEvent('download');
   await watch.getByRole('button', { name: 'Download weekly summary' }).click();
   const download = await requested;
   const summary = await readFile(await download.path(), 'utf8');
   expect(summary).toContain('Commits: Unknown (incomplete)');
-  expect(summary.match(/Observation older than 7 days\./g)).toHaveLength(1);
+  expect(summary.match(/Observation older than 7 days\./g)).toHaveLength(3);
+  await expect(watch).toContainText('Saved observations older than 7 days: 3.');
+  await expect(watch).not.toContainText('Observation within the last 7 days');
+  expect(await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'))).toBe(storageBefore);
   expect(api.requests).toEqual([]);
 });
 
@@ -413,6 +427,30 @@ test('canceling a Watchlist analysis leaves the repository unanalyzed', async ({
     await expect(watch.getByRole('heading', { name: `${repo} Not analyzed yet`, exact: true })).toBeVisible();
   } finally {
     release();
+  }
+});
+
+test('a partial analysis after reloading keeps the last saved week', async ({ page, diagnostics }) => {
+  diagnostics.expectedStatuses = [500, 429];
+  const api = await mockGitHub(page);
+  await page.goto('./');
+  const watch = await add(page);
+  await watch.getByRole('button', { name: `Analyze ${repo}`, exact: true }).click();
+  await expect(watch.getByRole('status')).toHaveText(`Analysis complete for ${repo}.`);
+  const saved = () => page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'));
+  const baseline = await saved();
+  expect(JSON.parse(baseline)[0].last.releasesComplete).toBe(true);
+  api.revision++;
+  for (const status of [500, 429]) {
+    await page.reload();
+    await page.route('https://api.github.com/repos/fixture/project/releases?**', route =>
+      route.fulfill({ status, headers: status === 429 ? { 'retry-after': '60' } : {}, json: {} }), { times: 1 });
+    if (!await watch.evaluate(root => root.open)) await watch.locator('summary').first().click();
+    await watch.getByRole('button', { name: `Analyze again ${repo}` }).click();
+    await expect(watch.getByRole('status')).toHaveText(`Partial results for ${repo}.`);
+    await expect(page.locator('#report')).toBeVisible();
+    await expect(watch).toContainText('30-day observation · 3 commits · 2 public releases');
+    expect(await saved()).toBe(baseline);
   }
 });
 

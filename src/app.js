@@ -390,7 +390,7 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
     }
     if (trackDirect) {
       recordAnalysis(success ? 'analysis_success' : 'analysis_failure', 'github');
-      if (success) await recordWatchlist(repo, snapshot);
+      if (success) await recordWatchlist(repo, snapshot, { preserveOnIncomplete: Boolean(pause || collectionError) });
     }
     return success;
   }
