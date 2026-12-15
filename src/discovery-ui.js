@@ -1,16 +1,28 @@
 import { searchRepositories } from './discovery.js';
-import { documentedRepositories } from './project-repositories.js';
 import { el as node, link } from './report-dom.js';
 const $=id=>document.getElementById(id);
-let busy=false;
+let activeSearch;
 function message(text,error=false){$('discovery-status').textContent=text;$('discovery-status').classList.toggle('error',error);}
 const repositorySearch = $('repository-search');
 const searchName = $('search-name');
+const searchSubmit = $('search-submit');
+const searchResults = $('discovery-results');
+function cancelSearch() {
+  activeSearch?.abort();
+  activeSearch = undefined;
+  searchSubmit.disabled = false;
+}
+searchName.addEventListener('input', () => {
+  cancelSearch();
+  searchResults.replaceChildren();
+  message('');
+});
 repositorySearch.addEventListener('toggle', () => {
   if (repositorySearch.open) searchName.focus();
 });
 function select(repo,token){
   if($('analyze').disabled){message('Wait for the current analysis or cancel it before selecting another repository.',true);return;}
+  cancelSearch();
   const input = $('repo');
   const tokenInput = $('token');
   tokenInput.value = token || '';
@@ -21,7 +33,7 @@ function select(repo,token){
   message(`Selected ${repo}. Review the repository, then select Analyze GitHub.`);
 }
 const documented = $('documented-repositories');
-if (documented) {
+function bindDocumentedRepositories({ documentedRepositories }) {
   const results = documented.querySelector('ul');
   function renderDocumentedRepositories() {
     const matches = documentedRepositories(searchName.value);
@@ -48,24 +60,40 @@ if (documented) {
   searchName.addEventListener('input', renderDocumentedRepositories);
   renderDocumentedRepositories();
 }
-async function run(action){
-  if(busy)return;
-  busy=true; $('search-submit').disabled=true;
-  $('discovery-results').replaceChildren();
-  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
-  try{await action(controller.signal);}catch(e){message(e.message,true);}
-  finally{clearTimeout(timer);busy=false;$('search-submit').disabled=false;}
+// A cached search module can outlive the catalog during a Pages rollback.
+if (documented) {
+  import('./project-repositories.js').then(bindDocumentedRepositories, () => {
+    documented.hidden = true;
+    const help = $('search-help');
+    if (help) help.textContent = 'Project documentation links are unavailable. Search GitHub by name or paste a repository URL.';
+  });
 }
-$('repo-search').addEventListener('submit',event=>{
-  event.preventDefault(); run(async signal=>{
+$('repo-search').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (activeSearch) return;
+  const controller = new AbortController();
+  activeSearch = controller;
+  searchSubmit.disabled = true;
+  searchResults.replaceChildren();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
     message('Searching public GitHub repository names…');
-    const result=await searchRepositories(searchName.value,{signal});
+    const result = await searchRepositories(searchName.value, { signal: controller.signal });
+    if (activeSearch !== controller) return;
     message(`${result.items.length ? 'Choose a repository below, checking its owner and name.' : 'No public repository matches found. Try another name or enter a URL directly.'}${result.incomplete ? ' GitHub returned incomplete search results.' : ''}`);
     for(const item of result.items){
       const li=node('li',''), button=node('button',`Select ${item.repo}`);button.type='button';
       button.addEventListener('click',()=>select(item.repo,''));
       const a=link('View on GitHub ↗',`https://github.com/${item.repo}`);
-      li.append(button,a,node('p',item.description),node('small',`${item.fork?'Fork · ':''}${item.archived?'Archived · ':''}Public repository`));$('discovery-results').append(li);
+      li.append(button,a,node('p',item.description),node('small',`${item.fork?'Fork · ':''}${item.archived?'Archived · ':''}Public repository`));searchResults.append(li);
     }
-  });
+  } catch (error) {
+    if (activeSearch === controller) message(error.message, true);
+  } finally {
+    clearTimeout(timer);
+    if (activeSearch === controller) {
+      activeSearch = undefined;
+      searchSubmit.disabled = false;
+    }
+  }
 });

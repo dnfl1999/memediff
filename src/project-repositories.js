@@ -48,6 +48,38 @@ const repositories = [
     checked: '2026-12-14'
   },
   {
+    name: 'Optimism',
+    aliases: ['optimism', 'op stack', 'op-node'],
+    repo: 'ethereum-optimism/optimism',
+    scope: 'OP Stack monorepo including the op-node rollup client',
+    source: 'https://docs.optimism.io/op-stack/components/op-node',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'AvalancheGo',
+    aliases: ['avalanche', 'avalanchego'],
+    repo: 'ava-labs/avalanchego',
+    scope: 'Go implementation of an Avalanche node',
+    source: 'https://build.avax.network/docs/nodes/run-a-node/from-source',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'Sui',
+    aliases: ['sui', 'sui network'],
+    repo: 'MystenLabs/sui',
+    scope: 'Sui node, client and developer tools',
+    source: 'https://docs.sui.io/references/contribute/sui-environment',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'Aptos',
+    aliases: ['aptos', 'aptos core', 'aptos-core'],
+    repo: 'aptos-labs/aptos-core',
+    scope: 'Aptos node and core libraries',
+    source: 'https://aptos.dev/network/nodes/building-from-source',
+    checked: '2026-12-15'
+  },
+  {
     name: 'Vite',
     aliases: ['vite'],
     repo: 'vitejs/vite',

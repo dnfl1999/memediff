@@ -7,7 +7,7 @@ test('project documentation suggestions name the source without querying GitHub'
   await open(page);
   const input = page.getByLabel('GitHub project name');
   const documented = page.getByRole('region', { name: 'Repositories linked by project docs' });
-  for (const ticker of ['BTC', 'ETH', 'SOL', 'ARB']) {
+  for (const ticker of ['BTC', 'ETH', 'SOL', 'ARB', 'OP', 'AVAX', 'APT']) {
     await input.fill(ticker);
     await expect(documented).toBeHidden();
   }
@@ -29,6 +29,17 @@ test('project documentation suggestions name the source without querying GitHub'
   await input.fill('Arbitrum');
   await expect(documented.getByRole('button', { name: 'Use OffchainLabs/nitro' })).toBeVisible();
   await expect(documented).toContainText('Node software for Arbitrum chains');
+  for (const [query, repo, source] of [
+    [' OP   Stack ', 'ethereum-optimism/optimism', 'https://docs.optimism.io/op-stack/components/op-node'],
+    ['Avalanche', 'ava-labs/avalanchego', 'https://build.avax.network/docs/nodes/run-a-node/from-source'],
+    ['Sui', 'MystenLabs/sui', 'https://docs.sui.io/references/contribute/sui-environment'],
+    ['Aptos', 'aptos-labs/aptos-core', 'https://aptos.dev/network/nodes/building-from-source']
+  ]) {
+    await input.fill(query);
+    await expect(documented.getByRole('button')).toHaveText(`Use ${repo}`);
+    await expect(documented.getByRole('link', { name: 'Project documentation' })).toHaveAttribute('href', source);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
   await input.fill('Ethereum');
   await expect(documented).toContainText('Go implementation of an Ethereum execution client');
   await openAdvanced(page);
@@ -39,6 +50,74 @@ test('project documentation suggestions name the source without querying GitHub'
   await expect(page.locator('#token')).toHaveValue('');
   expect(api.requests).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('changing a query or choosing a documented project discards late GitHub results', async ({ page }) => {
+  await open(page);
+  // Simulate a response already in flight even after cancellation.
+  await page.evaluate(() => {
+    window.pendingSearches = [];
+    const original = window.fetch;
+    window.fetch = (url, options) => {
+      if (!String(url).startsWith('https://api.github.com/search/')) return original(url, options);
+      return new Promise(resolve => window.pendingSearches.push({
+        signal: options.signal,
+        finish: () => resolve(Response.json({ items: [{ full_name: 'fixture/previous', private: false }] }))
+      }));
+    };
+  });
+  const query = page.getByLabel('GitHub project name');
+  const status = page.locator('#discovery-status');
+  const results = page.locator('#discovery-results');
+  const submit = page.locator('#search-submit');
+  await query.fill('previous');
+  await query.press('Enter');
+  await page.evaluate(() => window.pendingSearches[0].finish());
+  await expect(results).toContainText('fixture/previous');
+  await query.fill('Solana');
+  await expect(results).toBeEmpty();
+  await expect(status).toBeEmpty();
+  await submit.click();
+  await query.fill('Optimism');
+  await expect(submit).toBeEnabled();
+  expect(await page.evaluate(() => window.pendingSearches[1].signal.aborted)).toBe(true);
+  await submit.click();
+  await page.evaluate(() => window.pendingSearches[1].finish());
+  await page.waitForFunction(() => window.pendingSearches.length === 3);
+  await expect(results).toBeEmpty();
+  await expect(submit).toBeDisabled();
+  await page.getByRole('button', { name: 'Use ethereum-optimism/optimism' }).click();
+  expect(await page.evaluate(() => window.pendingSearches[2].signal.aborted)).toBe(true);
+  await page.evaluate(() => window.pendingSearches[2].finish());
+  await expect(status).toContainText('Selected ethereum-optimism/optimism.');
+  await expect(results).toBeEmpty();
+  await expect(submit).toBeEnabled();
+  await expect(page.locator('#repo')).toHaveValue('ethereum-optimism/optimism');
+});
+
+test('name search still works if a cached page cannot load the project catalog', async ({ page, diagnostics, baseURL }) => {
+  const catalog = new URL('src/project-repositories.js', baseURL).href;
+  diagnostics.expectedResponses.push({ url: catalog, status: 404 });
+  // Chromium can report both the module's 404 and a failed request for the same import.
+  diagnostics.expectedURLs.push(catalog);
+  diagnostics.allowApiAbort = true;
+  await page.route(catalog, route => route.fulfill({ status: 404, contentType: 'text/javascript', body: '' }));
+  let queries = 0;
+  await page.route('https://api.github.com/search/repositories?**', route => {
+    queries++;
+    return route.fulfill({ json: { items: [{ full_name: 'fixture/project', private: false }] } });
+  });
+  await open(page);
+  await expect(page.locator('#search-help')).toContainText('documentation links are unavailable');
+  await page.getByLabel('GitHub project name').fill('Solana');
+  await expect(page.locator('#documented-repositories')).toBeHidden();
+  expect(queries).toBe(0);
+  await page.locator('#search-submit').click();
+  await page.getByRole('button', { name: 'Select fixture/project' }).click();
+  await expect(page.locator('#repo')).toHaveValue('fixture/project');
+  expect(queries).toBe(1);
+  expect(diagnostics.responses).toContainEqual({ url: catalog, status: 404 });
+  expect(diagnostics.failures.filter(f => f.url !== catalog || f.error !== 'net::ERR_ABORTED')).toEqual([]);
 });
 
 test('web project names offer documented repositories and the recorded Vite case', async ({ page }, info) => {
