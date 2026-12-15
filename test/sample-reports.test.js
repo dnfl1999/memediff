@@ -31,6 +31,29 @@ test('recorded sample links expose original JSON and valid PNGs with their real 
   }
 });
 
+test('Vite weekly case counts complete UTC days and links a recorded change from the later week', () => {
+  const report = JSON.parse(read('assets/examples/vitejs-vite.json'));
+  const html = read('cases/vite.html').toString();
+  const end = Math.floor(Date.parse(report.fetchedAt) / DAY) * DAY;
+  assert.equal(new Date(end).toISOString().slice(0, 10), '2026-11-26');
+  assert.equal(report.coverage.commits, true);
+  assert.ok(Date.parse(report.since) <= end - 14 * DAY);
+  const weeks = [end, end - 7 * DAY].map(until => {
+    const start = until - 7 * DAY;
+    const commits = report.commits.filter(({ date }) => Date.parse(date) >= start && Date.parse(date) < until);
+    const activeDays = new Set(commits.map(({ date }) => date.slice(0, 10))).size;
+    const label = `Nov ${new Date(start).getUTCDate()}–${new Date(until - DAY).getUTCDate()}`;
+    assert.ok(html.includes(`<strong>${label}</strong> had ${commits.length} commits across ${activeDays} active days`));
+    return commits;
+  });
+  assert.ok(html.includes(`${weeks[1].length - weeks[0].length} fewer commits`));
+  const fix = weeks[0].find(row => row.message.endsWith('(#24168)'));
+  assert.ok(fix);
+  assert.match(fix.message, /dedupe CSS of inlined common chunks when `cssCodeSplit: false`/);
+  assert.equal(fix.date.slice(0, 10), '2026-11-25');
+  assert.ok(html.includes(`href="${fix.url}">Vite’s CSS fix (#24168)</a>`));
+});
+
 test('recorded MemeDiff comparison uses two contiguous 15-day intervals within its original 30-day window', () => {
   const report = JSON.parse(read('assets/examples/dnfl1999-memediff.json'));
   const midpoint = Date.parse(report.since) + 15 * DAY;

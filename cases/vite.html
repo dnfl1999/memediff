@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>Vite GitHub activity in 30 days · MemeDiff</title>
-  <meta name="description" content="Inspect 127 commits and at least 14 public releases in a recorded 30-day Vite GitHub window. See the release-scan limit and original evidence.">
+  <meta name="description" content="Compare Vite’s weekly GitHub activity in November 2026. See 21 commits across four days, a CSS fix and the evidence behind 127 commits in 30 days.">
   <link rel="canonical" href="https://dnfl1999.github.io/memediff/cases/vite.html">
   <meta property="og:type" content="article">
   <meta property="og:title" content="Vite GitHub activity in 30 days · MemeDiff">
@@ -36,6 +36,16 @@
       <a class="button" href="../assets/examples/vitejs-vite.json" download>Download JSON</a>
       <a class="button" href="../assets/examples/vitejs-vite.png" download>Download PNG</a>
     </div>
+    <section class="case-evidence" aria-labelledby="weekly-changes">
+      <h2 id="weekly-changes">What changed in Vite during Nov 19–25, 2026?</h2>
+      <p>Vite recorded 17 fewer commits in the last seven full UTC days of this snapshot than in the previous seven. We excluded Nov 26 because the day was still in progress.</p>
+      <ul>
+        <li><strong>Nov 19–25</strong> had 21 commits across 4 active days.</li>
+        <li><strong>Nov 12–18</strong> had 38 commits across 5 active days.</li>
+      </ul>
+      <p>On Nov 25, <a href="https://github.com/vitejs/vite/commit/1b34d86d957e80532cb7d43897a1692df2bfc42c">Vite’s CSS fix (#24168)</a> addressed duplicate CSS from inlined common chunks when <code>cssCodeSplit</code> was set to <code>false</code>.</p>
+      <p>We counted a day as active if at least one commit on <code>main</code> had a committer timestamp that day. This includes automated commits. Counts alone cannot tell us how much work a change took or how good the code was.</p>
+    </section>
     <section aria-labelledby="case-coverage">
       <h2 id="case-coverage">Reading a partial release count</h2>
       <p>Commit collection finished for the window, giving 4.23 observed commits per day. The release scan reached its 500-record limit. Fourteen collected releases had publication dates inside the window, so the release count is a lower bound. The recorded releases include prereleases such as <code>v8.4.0-beta.2</code>.</p>
