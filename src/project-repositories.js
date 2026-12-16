@@ -46,6 +46,71 @@ const repositories = [
     scope: 'Node software for Arbitrum chains',
     source: 'https://docs.arbitrum.io/run-a-node/nitro/build-nitro-locally#step-2-download-the-nitro-source-code',
     checked: '2026-12-14'
+  },
+  {
+    name: 'Optimism',
+    aliases: ['optimism', 'op stack', 'op-node'],
+    repo: 'ethereum-optimism/optimism',
+    scope: 'OP Stack monorepo including the op-node rollup client',
+    source: 'https://docs.optimism.io/op-stack/components/op-node',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'AvalancheGo',
+    aliases: ['avalanche', 'avalanchego'],
+    repo: 'ava-labs/avalanchego',
+    scope: 'Go implementation of an Avalanche node',
+    source: 'https://build.avax.network/docs/nodes/run-a-node/from-source',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'Sui',
+    aliases: ['sui', 'sui network'],
+    repo: 'MystenLabs/sui',
+    scope: 'Sui node, client and developer tools',
+    source: 'https://docs.sui.io/references/contribute/sui-environment',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'Aptos',
+    aliases: ['aptos', 'aptos core', 'aptos-core'],
+    repo: 'aptos-labs/aptos-core',
+    scope: 'Aptos node and core libraries',
+    source: 'https://aptos.dev/network/nodes/building-from-source',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'Vite',
+    aliases: ['vite'],
+    repo: 'vitejs/vite',
+    scope: 'Frontend build tool and development server',
+    source: 'https://vite.dev/guide/#using-unreleased-commits',
+    checked: '2026-12-15',
+    caseStudy: './cases/vite.html'
+  },
+  {
+    name: 'React',
+    aliases: ['react', 'react.js', 'reactjs'],
+    repo: 'react/react',
+    scope: 'Library for building user interfaces',
+    source: 'https://react.dev/versions#changelog',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'Vue',
+    aliases: ['vue', 'vue.js', 'vuejs', 'vue 3'],
+    repo: 'vuejs/core',
+    scope: 'Core framework for Vue 3 user interfaces',
+    source: 'https://vuejs.org/about/releases.html#pre-releases',
+    checked: '2026-12-15'
+  },
+  {
+    name: 'Next.js',
+    aliases: ['next.js', 'nextjs', 'next js'],
+    repo: 'vercel/next.js',
+    scope: 'React framework for web applications',
+    source: 'https://nextjs.org/governance#additional-resources',
+    checked: '2026-12-15'
   }
 ];
 

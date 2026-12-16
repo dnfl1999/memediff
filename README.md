@@ -7,6 +7,15 @@ MemeDiff is a free, open-source tool for inspecting public GitHub activity. Look
 1. Paste a public GitHub URL and select **Analyze GitHub**, or select **Live GitHub Demo** to query MemeDiff itself.
 2. Inspect the original commit and release links and check collection coverage.
 3. Download a report or compare it with earlier observations. Open **Saved Reports** to inspect saved comparison files.
+4. For a weekly update, open [MemeDiff Watch](https://dnfl1999.github.io/memediff/#watch), select **Find a project by name**, use **+ Watch** to save and select up to three projects and select **Preview 7-day summary**. **Copy for Telegram** copies plain text locally. No message is sent.
+
+Watch remembers your picks in this browser. Only **Preview 7-day summary** requests new Watch data. Each project uses the same rolling UTC window and shows the default branch, commit and public release counts, coverage and up to three highlights with original links. Published releases come first. Feature and bug fix labels come from the authors' commit prefixes. **Unknown** means the count could not be confirmed. **+** indicates a lower bound. A preview leaves saved observations and baselines untouched. **Saved weekly summary** still reads each project's earlier observation offline.
+
+Choose English or Korean under **Output**. Change language without refetching, expand **Exact UTC period & sources** for the full timestamps and use **View message** to review each copyable part. Korean labels keep original titles. Long messages split between changes without separating a title from its GitHub link.
+
+Run `npm run watch -- dnfl1999/memediff` for a public GitHub lookup. Add `--lang=ko` for Korean and `--weekly` before the repository name for the last complete Monday–Sunday UTC week. Weekly mode saves one complete preview per week, repository set and language under `.local/memediff-watch/`.
+
+Run `npm run watch:dry` for an offline example using archived records. The simulator uses fictitious profiles and a fixed clock. It has no Telegram transport or real account registration. No scheduler is installed. [Watch and offline preview guide (Korean)](docs/WATCH.md)
 
 [Quick start](docs/GETTING_STARTED.md) · [Sample provenance](docs/examples/README.md) · [FAQ](docs/FAQ.md) · [Brand assets](assets/README.md)
 

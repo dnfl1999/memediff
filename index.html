@@ -42,7 +42,7 @@
         </form>
         <details id="repository-search" class="discovery repository-search">
           <summary>Search by name</summary>
-          <form id="repo-search" novalidate><label for="search-name">GitHub project name</label><div class="search-row"><input id="search-name" placeholder="e.g. Bitcoin Core or memediff" maxlength="80" autocomplete="off" aria-describedby="search-help"><button id="search-submit" type="submit">Search GitHub</button></div><p id="search-help" class="small">Try Bitcoin Core, Ethereum, Solana, or Arbitrum for links from project documentation. GitHub search shows up to 10 public name matches.</p></form>
+          <form id="repo-search" novalidate><label for="search-name">GitHub project name</label><div class="search-row"><input id="search-name" placeholder="e.g. Bitcoin Core or Vite" maxlength="80" autocomplete="off" aria-describedby="search-help"><button id="search-submit" type="submit">Search GitHub</button></div><p id="search-help" class="small">Try Bitcoin Core, Solana, Vite, or React for links from project documentation. GitHub search shows up to 10 public name matches.</p></form>
           <section id="documented-repositories" aria-labelledby="documented-repositories-heading" hidden>
             <h3 id="documented-repositories-heading">Repositories linked by project docs</h3>
             <ul class="discovery-results" aria-live="polite"></ul>
@@ -52,6 +52,7 @@
         <p id="repo-share-prefill" class="small" role="status" aria-live="polite"></p>
         <div class="hero-actions"><a class="button sample-action" href="#samples">Try Sample Report</a><button id="live-github-demo" type="button" aria-describedby="demo-caption">Live GitHub Demo</button></div>
         <p id="demo-caption" class="demo-caption">Live demo queries the public MemeDiff repository. GitHub API limits apply.</p>
+        <a id="open-watch" href="#watch"><span><strong>MemeDiff Watch</strong> <small>Free</small><span>See 7 days of changes in up to 3 projects.</span></span><span aria-hidden="true">→</span></a>
         <div class="hero-links"><a id="open-watchlist" href="#watchlist">My Watchlist <span aria-hidden="true">↗</span></a><a href="#analyzer">Solana Token Analyzer <span aria-hidden="true">↗</span></a><a href="#saved-tools">Saved Reports <span aria-hidden="true">↗</span></a></div>
         <p class="hero-access">No wallet. No login. Free and open source.</p>
         <details id="repo-share" class="discovery repo-share">
@@ -80,6 +81,49 @@
         <div class="hero-input"><input id="watchlist-repo" placeholder="owner/repo" autocomplete="off" autocapitalize="none" inputmode="url" spellcheck="false" maxlength="250"><button type="submit">Add repository</button></div>
       </form>
       <p id="watchlist-status" class="small" role="status" aria-live="polite" tabindex="-1"></p>
+      <section id="watch" aria-labelledby="watch-title">
+        <div class="watch-head">
+          <h2 id="watch-title">MemeDiff Watch</h2>
+          <label class="watch-language">Output
+            <select id="watch-language" aria-label="Watch output language">
+              <option value="en">English</option>
+              <option value="ko">Korean</option>
+            </select>
+          </label>
+        </div>
+        <p class="small" id="watch-help">Pick up to 3 projects. Preview a week of commits and releases, then copy for Telegram. Nothing is sent.</p>
+        <button id="watch-search" type="button" aria-controls="repository-search">Find a project by name</button>
+        <p id="watch-added" role="status" tabindex="-1"></p>
+        <div id="watch-choices" role="group" aria-labelledby="watch-help"></div>
+        <div class="actions">
+          <button id="watch-preview" class="primary" type="button" disabled>Preview 7-day summary</button>
+          <button id="watch-pick" type="button" hidden>Select all</button>
+          <span id="watch-count">0 / 3 selected</span>
+          <button id="watch-cancel" type="button" hidden>Cancel preview</button>
+        </div>
+        <p id="watch-storage" class="small"></p>
+        <p id="watch-note" aria-live="polite"></p>
+        <div id="watch-result" hidden>
+          <div class="watch-head">
+            <h3 id="watch-period" tabindex="-1"></h3>
+            <button id="watch-history" type="button" hidden>View last complete preview</button>
+          </div>
+          <button type="button" id="watch-evidence" aria-expanded="false" aria-controls="watch-source">Exact UTC period &amp; sources</button>
+          <div id="watch-source" hidden>
+            <p id="watch-range" class="small"></p>
+            <p class="small">Both endpoints count. Commits use the default branch, unique SHA and committer time. Releases include prereleases and use publication time. Titles link to GitHub. Labels follow the author's commit prefixes.</p>
+          </div>
+          <p id="watch-pause" class="error"></p>
+          <div id="watch-cards"></div>
+          <div class="watch-head watch-tools">
+            <button id="watch-copy" type="button">Copy for Telegram</button>
+            <button id="watch-inspect" type="button" aria-controls="watch-message" aria-expanded="false">View message</button>
+            <label id="watch-pages" hidden>Part <select id="watch-part" aria-label="Message part"></select></label>
+          </div>
+          <p id="watch-copy-note" aria-live="polite"></p>
+          <textarea id="watch-message" aria-label="Telegram text" readonly spellcheck="false" rows="8" hidden></textarea>
+        </div>
+      </section>
       <section id="watchlist-weekly-summary" class="watchlist-weekly-summary" aria-labelledby="watchlist-weekly-heading" hidden>
         <h3 id="watchlist-weekly-heading">Saved weekly summary</h3>
         <p class="small"></p>

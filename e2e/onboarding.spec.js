@@ -63,6 +63,13 @@ test('report introduction opens the existing evidence sample without external re
   await page.goto('./reports/index.html');
   await expect(page).toHaveURL(/\/reports\/index\.html$/);
   await expect(page.getByRole('heading', { name: 'MemeDiff Development Intelligence Report' })).toBeVisible();
+  const reportUrl = 'https://dnfl1999.github.io/memediff/reports/index.html';
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', reportUrl);
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', reportUrl);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', await page.title());
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content',
+    'https://dnfl1999.github.io/memediff/assets/social-preview.png');
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
   await expect(page.getByRole('link', { name: 'Try the analyzer with Vite' })).toHaveAttribute('href', '../?repo=vitejs%2Fvite#query');
   await expect(page.getByRole('heading', { name: 'Report format feedback' })).toBeVisible();
   const reportFeedback = page.getByRole('link', { name: 'Give report feedback on GitHub' });

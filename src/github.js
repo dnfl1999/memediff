@@ -1,4 +1,4 @@
-import { isGitBranch, parseRepo, parseToken, summarize, inWindow, utcMillis, DAY } from './core.js';
+import { isGitBranch, parseRepo, parseToken, summarize, utcMillis, DAY } from './core.js';
 import { requestGitHub } from './github-quota.js';
 import { githubLogin, releaseSource } from './period-evidence.js';
 import { commitSource } from './sha-explorer.js';
@@ -18,15 +18,24 @@ function pageScope(kind, { pageCount, next }) {
   return `Collected ${pages}. The last collected ${kind} page ${lastPage}.`;
 }
 
-export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch, now = Date.now(), signal,
-  reuseRepositoryMetadata = false, onRateLimit, onCollectionError } = {}) {
+export function fetchReport(repoInput, tokenInput = '', options = {}) {
+  return collect(repoInput, tokenInput, options);
+}
+
+// A short Watch collection must never become a 30-day baseline or a schema 1 export.
+export function fetchWatchActivity(repo, { start, end }, options) {
+  return collect(repo, '', { ...options, now: end }, start);
+}
+
+async function collect(repoInput, tokenInput, { fetcher = fetch, now = Date.now(), signal,
+  reuseRepositoryMetadata = false, onRateLimit, onCollectionError, acceptRepository }, watchStart) {
   const requested = parseRepo(repoInput), token = parseToken(tokenInput);
   if (!Number.isSafeInteger(now) || now < 30 * DAY || now > MAX_GIT_TIME) throw new Error('The observation dates fall outside the range supported by the GitHub commits API.');
   const evidence = [], warnings = [];
   let remaining = null, commitRetryUsed = false, limitError = null;
-  function markLimited(message, reason) {
+  function markLimited(message, reason, until) {
     limitError = new Error(message);
-    onRateLimit?.(message, reason);
+    onRateLimit?.(message, reason, until);
     return limitError;
   }
   async function request(path, isCommitList = false, retrying = false) {
@@ -39,7 +48,7 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
     catch (e) { if (signal?.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.'); throw new Error('Could not connect to GitHub. Check your network connection.'); }
     const { response: r, quota, pause, pauseReason } = result;
     if (quota && quota.remaining !== null) remaining = String(quota.remaining);
-    if (pause) markLimited(pause, pauseReason);
+    if (pause) markLimited(pause, pauseReason, result.pauseUntil);
     if (!r) throw limitError;
     if (!r.ok) {
       if (r.status === 404) throw new Error('Public repository not found (404). Check the address and whether the repository is public.');
@@ -82,8 +91,11 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
     evidence.push(API + metadataPath);
     warnings.push('Repository metadata was reused from the last 60 seconds. Activity uses the current query.');
   }
-  if (!info?.full_name || info.private) throw new Error('Invalid public repository metadata.');
+  if (info?.private) throw new Error('Private repository. Only public repositories are supported.');
+  if (!info?.full_name) throw new Error('Invalid public repository metadata.');
   const repo = parseRepo(info.full_name);
+  const repositoryId = Number.isSafeInteger(info.id) && info.id > 0 ? info.id : null;
+  if (acceptRepository && !acceptRepository(repo, repositoryId)) return null;
   const branch = info.default_branch || null;
   const emptyWithoutBranch = info.size === 0 && !branch;
   if (!emptyWithoutBranch && !isGitBranch(branch)) throw new Error('GitHub returned an invalid default branch.');
@@ -92,7 +104,8 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
     cache.set(requested, { info, at: now });
     if (cache.size > METADATA_LIMIT) cache.delete(cache.keys().next().value);
   }
-  const until = new Date(now).toISOString(), since = new Date(now - 30 * DAY).toISOString();
+  const start = watchStart ?? now - 30 * DAY;
+  const until = new Date(now).toISOString(), since = new Date(start).toISOString();
   async function pages(path, limit, allowEmptyRepository = false, query = {}) {
     const data = [];
     let pageCount = 0, next = null;
@@ -119,7 +132,7 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
   }
   // GitHub documents whole-second UTC parameters. Widen the server interval to whole seconds,
   // then enforce the exact inclusive milliseconds used in local snapshots and exports.
-  const commitsQuery = { sha: branch, since: apiTime(Math.floor((now - 30 * DAY) / 1000) * 1000), until: apiTime(Math.ceil(now / 1000) * 1000) };
+  const commitsQuery = { sha: branch, since: apiTime(Math.floor(start / 1000) * 1000), until: apiTime(Math.ceil(now / 1000) * 1000) };
   const cs = emptyWithoutBranch ? { data: [], complete: true, pageCount: 0, next: null } : await pages(`/repos/${repo}/commits`, 10, true, commitsQuery);
   const rs = limitError ? { data: [], complete: false, pageCount: 0, next: null } : await pages(`/repos/${repo}/releases`, 5);
   if (limitError && !evidence.some(url => url.includes('/releases?'))) {
@@ -129,8 +142,9 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
   const commitsBySha = new Map();
   for (const entry of cs.data) {
     const date = entry?.commit?.committer?.date;
-    if (!Number.isFinite(utcMillis(date))) { cs.complete = false; continue; }
-    if (!inWindow(date, now, 30)) continue;
+    const time = utcMillis(date);
+    if (!Number.isFinite(time)) { cs.complete = false; continue; }
+    if (time < start || time > now) continue;
     const sha = typeof entry.sha === 'string' ? entry.sha.toLowerCase() : null;
     const url = commitSource(repo, sha);
     if (!url) { cs.complete = false; continue; }
@@ -141,19 +155,25 @@ export async function fetchReport(repoInput, tokenInput = '', { fetcher = fetch,
   for (const entry of rs.data) {
     if (entry?.draft === true) continue;
     const date = entry?.published_at;
-    if (!Number.isFinite(utcMillis(date))) { rs.complete = false; continue; }
-    if (!inWindow(date, now, 30)) continue;
+    const time = utcMillis(date);
+    if (!Number.isFinite(time)) { rs.complete = false; continue; }
+    if (time < start || time > now) continue;
     const url = releaseSource(repo, entry.html_url);
     if (!url || !Number.isSafeInteger(entry.id) || entry.id <= 0) { rs.complete = false; continue; }
     const name = String(entry.name || entry.tag_name || 'Release').slice(0, 180);
-    releasesById.set(entry.id, { id: entry.id, name, date, prerelease: entry.prerelease === true, url });
+    const release = { id: entry.id, name, date, prerelease: entry.prerelease === true, url };
+    if (watchStart !== undefined && typeof entry.tag_name === 'string') release.tag = entry.tag_name;
+    releasesById.set(entry.id, release);
   }
   const commits = [...commitsBySha.values()];
   const releases = [...releasesById.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  if (watchStart !== undefined) {
+    return { repo, repositoryId, branch, commits, releases, coverage: { commits: cs.complete, releases: rs.complete } };
+  }
   if (!cs.complete) warnings.push('Commit collection is incomplete. API errors, invalid responses, or the 1,000-commit cap can limit coverage.');
   if (!rs.complete) warnings.push('Release collection is incomplete. API errors, invalid responses, or the 500-release cap can limit coverage.');
   const snapshot = { schema: 1, source: 'github-live', repo, token, branch, fetchedAt: until, since, description: String(info.description || '').slice(0,400), fork: Boolean(info.fork), parent: info.parent?.full_name || null, archived: Boolean(info.archived), commits, releases, metrics: summarize(commits, releases, now), coverage: { commits: cs.complete, releases: rs.complete, maxCommits: 1000, maxReleases: 500 }, remaining, evidence, warnings, methodology: `${methodology} ${pageScope('commit', cs)} ${pageScope('release', rs)}` };
   // Repository identity follows renames, while existing schema 1 exports keep their original fields.
-  if (Number.isSafeInteger(info.id) && info.id > 0) Object.defineProperty(snapshot, 'repositoryId', { value: info.id });
+  if (repositoryId) Object.defineProperty(snapshot, 'repositoryId', { value: repositoryId });
   return snapshot;
 }

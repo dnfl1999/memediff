@@ -11,6 +11,8 @@
     "test:e2e": "playwright test --project=desktop --project=mobile",
     "test:e2e:live": "playwright test --project=live",
     "start": "node scripts/serve.mjs",
+    "watch": "node scripts/watch.mjs",
+    "watch:dry": "node scripts/watch-dry.mjs",
     "build": "node scripts/build.mjs"
   },
   "engines": {
