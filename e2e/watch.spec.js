@@ -94,6 +94,64 @@ test('documented projects reuse Watchlist entries and a fourth choice never evic
   expect(calls).toHaveLength(0);
 });
 
+test('a Watch link accepts a pasted repository and restores it without automatic lookups', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const requests = [];
+  const repo = 'fixture/project';
+  const source = 'https://github.com/' + repo + '/releases/tag/v2';
+  await page.route('https://api.github.com/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    requests.push(path);
+    return route.fulfill({ json: path.endsWith('/releases') ? [
+      { id: 2, name: 'v2', published_at: new Date(Date.now() - 60000).toISOString(), html_url: source }
+    ] : path.endsWith('/commits') ? [] : { full_name: repo, private: false, default_branch: 'main' } });
+  });
+  await page.goto('./#watch');
+  const watch = page.getByRole('region', { name: 'MemeDiff Watch' });
+  await watch.getByRole('button', { name: 'Use a repository URL' }).click();
+  const input = page.getByLabel('GitHub repository to watch');
+  await expect(input).toBeFocused();
+  await expect(page.getByLabel('Include in 7-day preview')).toBeChecked();
+  const before = await page.evaluate(saved);
+  await input.fill('https://github.com/fixture/project/issues/1');
+  await input.press('Enter');
+  await expect(page.locator('#watchlist-status')).toContainText('without credentials');
+  expect(await page.evaluate(saved)).toBe(before);
+  await input.fill('https://github.com/Fixture/Project.GIT');
+  await input.press('Enter');
+  await expect(watch.getByRole('checkbox', { name: repo })).toBeChecked();
+  await expect(watch.locator('#watch-added')).toBeFocused();
+  await expect(page.getByLabel('Include in 7-day preview')).not.toBeChecked();
+  await expect(input).toHaveValue('');
+  expect(requests).toEqual([]);
+  const stored = await page.evaluate(saved);
+  await watch.locator('#watch-preview').click();
+  await expect(watch.locator('article a[href="' + source + '"]')).toBeVisible();
+  await expect(watch.locator('#watch-note')).toHaveText('Summary ready.');
+  await page.reload();
+  await expect(watch.getByRole('checkbox', { name: repo })).toBeChecked();
+  await expect(watch.locator('#watch-preview')).toBeEnabled();
+  await expect(watch.locator('#watch-result')).toBeHidden();
+  expect(await page.evaluate(saved)).toBe(stored);
+  expect(requests).toEqual(['/repos/' + repo, '/repos/' + repo + '/commits', '/repos/' + repo + '/releases']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('pasting an existing Watch entry keeps saved data and never evicts a full selection', async ({ page }, info) => {
+  const requests = [];
+  await page.route('https://api.github.com/**', r => { requests.push(r.request().url()); return r.abort(); });
+  const watch = await openWatch(page, info, ['fixture/first', 'fixture/second', 'fixture/third', 'fixture/fourth']);
+  await watch.locator('#watch-pick').click();
+  const before = await page.evaluate(saved);
+  await watch.getByRole('button', { name: 'Use a repository URL' }).click();
+  await page.getByLabel('GitHub repository to watch').fill('Fixture/Fourth');
+  await page.getByRole('button', { name: 'Add repository' }).click();
+  await expect(watch.locator('#watch-added')).toContainText('Uncheck one');
+  await expect(watch.getByRole('checkbox', { name: 'fixture/fourth' })).not.toBeChecked();
+  expect(await page.evaluate(saved)).toBe(before);
+  expect(requests).toEqual([]);
+});
+
 async function openWatch(page, info, repos) {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('./');

@@ -79,6 +79,7 @@
       <form id="watchlist-form" novalidate>
         <label for="watchlist-repo">GitHub repository to watch</label>
         <div class="hero-input"><input id="watchlist-repo" placeholder="owner/repo" autocomplete="off" autocapitalize="none" inputmode="url" spellcheck="false" maxlength="250"><button type="submit">Add repository</button></div>
+        <label id="watch-include-label" hidden><input id="watch-include" type="checkbox" autocomplete="off"> Include in 7-day preview</label>
       </form>
       <p id="watchlist-status" class="small" role="status" aria-live="polite" tabindex="-1"></p>
       <section id="watch" aria-labelledby="watch-title">
@@ -92,7 +93,10 @@
           </label>
         </div>
         <p class="small" id="watch-help">Pick up to 3 projects. Preview a week of commits and releases, then copy for Telegram. Nothing is sent.</p>
-        <button id="watch-search" type="button" aria-controls="repository-search">Find a project by name</button>
+        <div class="actions">
+          <button id="watch-search" type="button" aria-controls="repository-search">Find a project by name</button>
+          <button id="watch-url" type="button" aria-controls="watchlist-form" hidden>Use a repository URL</button>
+        </div>
         <p id="watch-added" role="status" tabindex="-1"></p>
         <div id="watch-choices" role="group" aria-labelledby="watch-help"></div>
         <div class="actions">

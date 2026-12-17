@@ -441,6 +441,8 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 #open-watch span span { display: block; font-size: 13px; line-height: 1.5; margin-top: 2px; color: #ccd9ce; }
 #open-watch > span:last-child { font-size: 23px; color: var(--lime); }
 .discovery-results .watch-hit, #watch-search { color: var(--lime); border-color: #426338; min-height: 44px; }
+#watch-include-label:not([hidden]) { display: flex; gap: 8px; align-items: center; min-height: 44px; cursor: pointer; }
+#watch-include { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--lime); }
 .discovery-results .watch-hit { margin: 4px 0 4px 6px; }
 #watch #watch-added:empty { display: none; }
 #watch-added { color: var(--cyan); }

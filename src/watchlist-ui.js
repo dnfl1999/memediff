@@ -259,21 +259,40 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     name.focus();
     name.select();
   });
+  const include = form.querySelector('#watch-include');
+  const useUrl = root.querySelector('#watch-url');
+  if (include && useUrl && root.querySelector('#watch-added')) {
+    useUrl.hidden = false;
+    include.closest('label').hidden = false;
+    useUrl.addEventListener('click', () => {
+      include.checked = true;
+      input.focus();
+      input.select();
+    });
+  }
+  async function selectForWatch(value, snapshot = null) {
+    try {
+      const repo = parseRepo(value);
+      await update(() => {
+        if (!readWatchlist(localStorage).some(item => item.repo === repo)) addWatchedRepo(localStorage, repo, snapshot);
+      });
+      root.open = true;
+      say('');
+      render(repo);
+      return true;
+    } catch (error) {
+      root.open = true;
+      say(error instanceof DOMException ? 'Could not save the watchlist in this browser.' : error.message, true);
+      status.focus();
+      return false;
+    }
+  }
   search?.addEventListener('click', async event => {
     const button = event.target.closest('button[data-watch-repo]');
     if (!button || !root.querySelector('#watch-added')) return;
     button.disabled = true;
     try {
-      const repo = parseRepo(button.dataset.watchRepo);
-      await update(() => {
-        if (!readWatchlist(localStorage).some(item => item.repo === repo)) addWatchedRepo(localStorage, repo);
-      });
-      root.open = true;
-      render(repo);
-    } catch (error) {
-      root.open = true;
-      say(error instanceof DOMException ? 'Could not save the watchlist in this browser.' : error.message, true);
-      status.focus();
+      await selectForWatch(button.dataset.watchRepo);
     } finally {
       button.disabled = false;
     }
@@ -292,7 +311,12 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const value = input.value;
-    if (await add(value) && input.value === value) input.value = '';
+    const pick = include?.checked;
+    const added = pick ? await selectForWatch(value, currentReport()) : await add(value);
+    if (added && input.value === value) {
+      input.value = '';
+      if (pick) include.checked = false;
+    }
   });
 
   quickAdd?.addEventListener('click', async () => {
