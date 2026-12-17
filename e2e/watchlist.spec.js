@@ -441,12 +441,20 @@ test('a partial analysis after reloading keeps the last saved week', async ({ pa
   const baseline = await saved();
   expect(JSON.parse(baseline)[0].last.releasesComplete).toBe(true);
   api.revision++;
+  const releases = 'https://api.github.com/repos/fixture/project/releases?';
   for (const status of [500, 429]) {
     await page.reload();
-    await page.route('https://api.github.com/repos/fixture/project/releases?**', route =>
+    await page.route(releases + '**', route =>
       route.fulfill({ status, headers: status === 429 ? { 'retry-after': '60' } : {}, json: {} }), { times: 1 });
     if (!await watch.evaluate(root => root.open)) await watch.locator('summary').first().click();
-    await watch.getByRole('button', { name: `Analyze again ${repo}` }).click();
+    // A partial result can render on headers alone. Finish the response before the next reload.
+    const [request] = await Promise.all([
+      page.waitForEvent('requestfinished', { predicate: req => req.url().startsWith(releases), timeout: 10000 }),
+      watch.getByRole('button', { name: `Analyze again ${repo}` }).click()
+    ]);
+    const response = await request.response();
+    expect(response.status()).toBe(status);
+    expect(await response.json()).toEqual({});
     await expect(watch.getByRole('status')).toHaveText(`Partial results for ${repo}.`);
     await expect(page.locator('#report')).toBeVisible();
     await expect(watch).toContainText('30-day observation · 3 commits · 2 public releases');
