@@ -16,10 +16,17 @@ function projectCard(project, words) {
   card.append(el('p', project.status, project.complete ? 'watch-ok' : 'error'));
   if (project.totals) card.append(el('strong', project.totals));
   if (project.note) card.append(el('p', project.note, 'small'));
-  for (const item of project.highlights ?? []) {
+  function changeRow(item) {
     const row = el('p', null, 'watch-change');
     row.append(el('span', item.label), link(item.title, item.url));
-    card.append(row);
+    return row;
+  }
+  for (const item of project.highlights ?? []) card.append(changeRow(item));
+  if (project.additionalReleases?.length) {
+    const more = el('details');
+    more.append(el('summary', words.moreReleases + ' (' + project.additionalReleases.length + ')'));
+    for (const item of project.additionalReleases) more.append(changeRow(item));
+    card.append(more);
   }
   return card;
 }

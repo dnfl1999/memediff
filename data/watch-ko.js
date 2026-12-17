@@ -16,6 +16,7 @@ const labels = {
 const count = value => value === 'Unknown' ? '미확인' : value.endsWith('+') ? value.slice(0, -1) + '건 이상' : value + '건';
 
 export const korean = {
+  moreReleases: '추가로 확인한 릴리스',
   days: '7일 요약', alias: '같은 저장소', branch: '기본 브랜치', previous: '이전 결과',
   coverage: '미확인 수치는 0건을 뜻하지 않습니다.',
   pause({ reason, message, until }) {
@@ -28,8 +29,10 @@ export const korean = {
     const status = p.status.split(' · ').map(part => labels[part] ?? part).join(' · ');
     const totals = p.totals && '커밋 ' + count(p.commitCount) + ' · 공개 릴리스 ' + count(p.releaseCount);
     const note = p.routine?.length ? '확인된 커밋 유형은 ' + p.routine.map(key => labels[key]).join(', ') + '뿐입니다.' : '';
-    const highlights = p.highlights?.map(item => ({ ...item, label: labels[item.label], title: item.original || item.title }));
+    const translate = item => ({ ...item, label: labels[item.label], title: item.original || item.title });
+    const highlights = p.highlights?.map(translate);
+    const additionalReleases = p.additionalReleases?.map(translate);
     const branch = p.branch === 'No default branch' ? '기본 브랜치 없음' : p.branch;
-    return { ...p, status, totals, note, highlights, branch };
+    return { ...p, status, totals, note, highlights, additionalReleases, branch };
   }
 };

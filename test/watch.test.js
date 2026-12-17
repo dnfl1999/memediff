@@ -27,6 +27,51 @@ function api(reply) {
   return { window, fetcher, calls };
 }
 
+test('the archived Vite week keeps the headline commit and all three release sources in both languages', async () => {
+  const archive = JSON.parse(await readFile(new URL('../assets/examples/vitejs-vite.json', import.meta.url)));
+  const source = api(kind => {
+    if (kind === 'commits') return json([commit('a', Date.parse('2026-11-04T05:00:00Z'), 'fix: example')]);
+    if (kind === 'releases') return json(archive.releases.map(r =>
+      ({ id: r.id, published_at: r.date, name: r.name, html_url: r.url, prerelease: r.prerelease })));
+  });
+  source.window = watchWindow(Date.parse('2026-11-09T00:00:00Z'), true);
+  const data = await previewWatch([archive.repo], source);
+  const [project] = data.projects;
+  assert.deepEqual(project.highlights.map(h => h.title), ['create-vite@9.3.4', 'plugin-legacy@8.2.4', 'example']);
+  const url = 'https://github.com/vitejs/vite/releases/tag/v8.3.6';
+  for (const lang of ['en', 'ko']) {
+    const text = watchText(data, lang);
+    assert.equal(text.split(url).length, 2);
+    assert.doesNotMatch(text, /v8\.3\.7/);
+  }
+  assert.deepEqual(project.additionalReleases.map(item => item.url), [url]);
+  assert.equal(source.calls.length, 3);
+});
+
+test('extra prereleases retain incomplete coverage and every URL exactly once across message parts', async () => {
+  const rows = Array.from({ length: 55 }, (_, i) => ({
+    ...release(900 + i, now - i), name: 'Release ' + i + '🌱'.repeat(80), prerelease: true
+  }));
+  const source = api((kind, repo, url) => {
+    if (kind === 'releases') return url.searchParams.get('page') === '2' ? json({}, 502)
+      : json([...rows, rows[0]], 200, { link: '<next>; rel="next"' });
+  });
+  const data = await previewWatch(['a/b'], source);
+  assert.equal(data.complete, false);
+  for (const lang of ['ko', 'en']) {
+    const parts = watchMessages(data, lang);
+    assert.ok(parts.length > 1);
+    for (const part of parts) {
+      assert.ok(part.length <= 4096);
+      assert.match(part, /55\+|55건 이상/);
+      assert.match(part, /a\/b/);
+    }
+    for (const row of rows) assert.equal(parts.filter(part => part.includes('\n' + row.html_url)).length, 1);
+    assert.equal(parts.join('\n').split('/releases/tag/').length - 1, 55);
+  }
+  assert.equal(source.calls.length, 4);
+});
+
 test('one seven-day window uses only the default branch, unique records and the latest in-range titles', async () => {
   const source = api(kind => {
     if (kind === 'commits') return json([commit('a', window.start), commit('a', window.start),

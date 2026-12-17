@@ -395,6 +395,9 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .watch-change span { display: block; font-weight: 600; color: var(--muted); font-size: 12px; }
 #watch-cards .watch-change a { display: inline-block; max-width: 100%; margin-top: 3px; font-size: 14px; text-decoration: none; }
 #watch-cards .watch-change a:hover { text-decoration: underline; }
+#watch-cards details { margin-top: 14px; border-top: 1px solid var(--line); }
+#watch-cards summary { cursor: pointer; padding: 12px 0; color: var(--cyan); font-size: 14px; }
+#watch-cards .watch-change a { overflow-wrap: anywhere; }
 @media (max-width: 540px) {
   #watch { padding: 12px; }
   #watch-choices label, #watch .actions button, #watch-copy { width: 100%; }

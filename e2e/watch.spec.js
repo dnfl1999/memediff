@@ -4,6 +4,37 @@ import { expect, test } from './helpers.js';
 const saved = () => JSON.stringify(localStorage);
 const sample = async name => JSON.parse(await readFile(new URL('../assets/examples/' + name + '.json', import.meta.url)));
 
+test('an additional Vite release opens and copies from a saved preview without a new request', async ({ page }, info) => {
+  const data = await sample('vitejs-vite');
+  const calls = [];
+  await page.clock.setFixedTime(Date.parse('2026-11-08T23:59:59Z'));
+  await page.route('https://api.github.com/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    calls.push(path);
+    return route.fulfill({ json: path.endsWith('/releases') ? data.releases.map(r => ({
+      id: r.id, published_at: r.date, name: r.name, html_url: r.url
+    })) : path.endsWith('/commits') ? [] : { full_name: data.repo, default_branch: data.branch, private: false } });
+  });
+  const watch = await openWatch(page, info, [data.repo]);
+  await watch.getByRole('checkbox', { name: data.repo }).check();
+  expect(calls).toHaveLength(0);
+  const before = await page.evaluate(saved);
+  await watch.locator('#watch-preview').click();
+  const url = 'https://github.com/vitejs/vite/releases/tag/v8.3.6';
+  for (const [lang, label] of [['en', 'More observed releases'], ['ko', '추가로 확인한 릴리스']]) {
+    await watch.locator('#watch-language').selectOption(lang);
+    const more = watch.locator('article details');
+    await expect(more.locator('summary')).toContainText(label + ' (1)');
+    await expect(more.locator('a')).toBeHidden();
+    await more.locator('summary').press('Enter');
+    await expect(more.getByRole('link', { name: 'v8.3.6' })).toHaveAttribute('href', url);
+    await expect(watch.locator('#watch-message')).toHaveValue(/v8\.3\.6\nhttps:\/\/github.com\/vitejs\/vite\/releases\/tag\/v8\.3\.6/);
+  }
+  expect(calls).toHaveLength(3);
+  const after = JSON.parse(await page.evaluate(saved));
+  expect(after).toEqual({ ...JSON.parse(before), 'memediff:watch-language:v1': 'ko' });
+});
+
 test('a first visit can watch a name search result, copy a summary and return without retyping or refreshing', async ({ page, context }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);

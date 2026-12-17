@@ -43,12 +43,15 @@ function describeCommit(row) {
 }
 
 function highlightsFor(commits, releases) {
-  const highlights = releases.slice(0, 2).map(release => {
+  const observed = releases.map(release => {
     const tag = excerpt(release.tag || '', 38);
     const name = excerpt(release.name);
     const title = tag && !name.startsWith(tag) ? tag + ' · ' + name : name;
     return { label: release.prerelease ? 'Prerelease' : 'Release', title: excerpt(title) || 'Release', url: release.url };
   });
+  // Preserve space for the original commit highlight. Keep every remaining release source.
+  const highlights = observed.slice(0, 2);
+  const additionalReleases = observed.slice(2);
   const changes = [...commits].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).map(describeCommit);
   const routine = ['Documentation', 'Tests', 'Automation'];
   const priority = ['New feature', 'Bug fix', 'Performance', 'Revert'];
@@ -77,7 +80,7 @@ function highlightsFor(commits, releases) {
   const onlyRoutine = changes.length && changes.every(item => routine.includes(item.label));
   const note = onlyRoutine ? 'Observed commits only cover ' +
     [...new Set(changes.map(item => item.label.toLowerCase()))].join(', ') + '.' : '';
-  return { highlights, note, routine: onlyRoutine ? [...new Set(changes.map(item => item.label))] : [] };
+  return { highlights, additionalReleases, note, routine: onlyRoutine ? [...new Set(changes.map(item => item.label))] : [] };
 }
 
 function projectSummary({ repo, repositoryId, branch, commits, releases, coverage }, pause) {
@@ -131,6 +134,7 @@ export async function previewWatch(inputs, { window = watchWindow(), fetcher = f
 }
 
 const english = {
+  moreReleases: 'More observed releases',
   days: '7 days', alias: 'Also requested as', branch: 'Branch', previous: 'Previous',
   coverage: '+ means at least this many. Unknown means unconfirmed.',
   pause: value => value.message, project: value => value
@@ -161,7 +165,8 @@ export function watchMessages(data, language = 'en') {
     lines.push(p.status);
     if (p.note) lines.push(p.note);
     const context = '\n\n' + lines.join('\n');
-    const items = (p.highlights ?? []).map(item => '\n' + item.label + ' · ' + item.title + '\n' + item.url);
+    const items = [...(p.highlights ?? []), ...(p.additionalReleases ?? [])]
+      .map(item => '\n' + item.label + ' · ' + item.title + '\n' + item.url);
     if (current !== header && current.length + context.length + items.join('').length > budget) {
       parts.push(current);
       current = header;
@@ -173,6 +178,7 @@ export function watchMessages(data, language = 'en') {
         current = header + context;
       }
       current += item;
+      if (current.length > budget) throw new Error('A source exceeds the message size limit.');
     }
     if (current.length > budget) throw new Error('A source exceeds the message size limit.');
   }
