@@ -154,6 +154,35 @@ test('web project names offer documented repositories and the recorded Vite case
   expect(api.requests).toEqual([]);
 });
 
+test('a Vite reader can choose another project and see its first report without an automatic search', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  let searches = 0;
+  await page.route('https://api.github.com/search/repositories?**', route => {
+    searches++;
+    return route.fulfill({ json: { items: [{full_name:'fixture/project', private:false}] } });
+  });
+  await page.goto('./cases/vite.html');
+  await checkViteReceipt(page);
+  await page.getByRole('link', {name: 'Find another project by name'}).click();
+  const input = page.getByLabel('GitHub project name');
+  await expect(input).toBeVisible();
+  await expect(input).toBeFocused();
+  await input.fill('fixture');
+  expect(searches).toBe(0);
+  await input.press('Enter');
+  await page.getByRole('button', {name: 'Select fixture/project', exact:true}).click();
+  await expect(page.locator('#repo')).toHaveValue('fixture/project');
+  expect(api.requests).toEqual([]);
+  await page.locator('#analyze').click();
+  await expect(page.locator('#report')).toBeVisible();
+  await expect(page.locator('#report')).toContainText('fixture/project');
+  expect(searches).toBe(1);
+  expect(api.requests.map(url => new URL(url).pathname)).toEqual([
+    '/repos/fixture/project', '/repos/fixture/project/commits', '/repos/fixture/project/releases'
+  ]);
+});
+
 test('name search supports keyboard selection, safe text and existing analysis',async({page},info)=>{
  if(info.project.name==='mobile')await page.setViewportSize({width:360,height:800});
  const api=await mockGitHub(page);let searches=0;
