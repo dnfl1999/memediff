@@ -33,6 +33,14 @@ function select(repo,token){
   message(`Selected ${repo}. Review the repository, then select Analyze GitHub.`);
 }
 const documented = $('documented-repositories');
+function watchButton(repo) {
+  const button = node('button', '+ Watch');
+  button.type = 'button';
+  button.className = 'watch-hit';
+  button.dataset.watchRepo = repo;
+  button.setAttribute('aria-label', 'Watch ' + repo);
+  return button;
+}
 function bindDocumentedRepositories({ documentedRepositories }) {
   const results = documented.querySelector('ul');
   function renderDocumentedRepositories() {
@@ -47,7 +55,7 @@ function bindDocumentedRepositories({ documentedRepositories }) {
       documentation.href = source;
       documentation.target = '_blank';
       documentation.rel = 'noopener noreferrer';
-      item.append(node('p', `${name} · ${scope}`), use, link('View on GitHub', `https://github.com/${repo}`), documentation);
+      item.append(node('p', `${name} · ${scope}`), use, watchButton(repo), link('View on GitHub', `https://github.com/${repo}`), documentation);
       if (caseStudy) {
         const recorded = node('a', `Read the recorded ${name} case study`);
         recorded.href = caseStudy;
@@ -85,7 +93,7 @@ $('repo-search').addEventListener('submit', async event => {
       const li=node('li',''), button=node('button',`Select ${item.repo}`);button.type='button';
       button.addEventListener('click',()=>select(item.repo,''));
       const a=link('View on GitHub ↗',`https://github.com/${item.repo}`);
-      li.append(button,a,node('p',item.description),node('small',`${item.fork?'Fork · ':''}${item.archived?'Archived · ':''}Public repository`));searchResults.append(li);
+      li.append(button,watchButton(item.repo),a,node('p',item.description),node('small',`${item.fork?'Fork · ':''}${item.archived?'Archived · ':''}Public repository`));searchResults.append(li);
     }
   } catch (error) {
     if (activeSearch === controller) message(error.message, true);

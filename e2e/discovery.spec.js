@@ -15,7 +15,7 @@ test('project documentation suggestions name the source without querying GitHub'
   await expect(documented.getByRole('button', { name: 'Use bitcoin/bitcoin' })).toBeVisible();
   await expect(documented).toContainText('Bitcoin full-node and wallet implementation');
   await input.fill('Solana');
-  await expect(documented.getByRole('button')).toHaveText(['Use anza-xyz/agave', 'Use anza-xyz/kit']);
+  await expect(documented.getByRole('button')).toHaveText(['Use anza-xyz/agave', '+ Watch', 'Use anza-xyz/kit', '+ Watch']);
   await expect(documented).toContainText('Solana validator client');
   await expect(documented).toContainText('TypeScript SDK for building Solana applications');
   await input.fill('  Anza   AGAVE ');
@@ -36,7 +36,7 @@ test('project documentation suggestions name the source without querying GitHub'
     ['Aptos', 'aptos-labs/aptos-core', 'https://aptos.dev/network/nodes/building-from-source']
   ]) {
     await input.fill(query);
-    await expect(documented.getByRole('button')).toHaveText(`Use ${repo}`);
+    await expect(documented.getByRole('button')).toHaveText([`Use ${repo}`, '+ Watch']);
     await expect(documented.getByRole('link', { name: 'Project documentation' })).toHaveAttribute('href', source);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
@@ -133,7 +133,7 @@ test('web project names offer documented repositories and the recorded Vite case
     ['Vite', 'vitejs/vite', 'https://vite.dev/guide/#using-unreleased-commits']
   ]) {
     await input.fill(name);
-    await expect(documented.getByRole('button')).toHaveText(`Use ${repo}`);
+    await expect(documented.getByRole('button')).toHaveText([`Use ${repo}`, '+ Watch']);
     await expect(documented.getByRole('link', { name: 'Project documentation' })).toHaveAttribute('href', source);
   }
   await documented.getByRole('link', { name: 'Read the recorded Vite case study' }).click();

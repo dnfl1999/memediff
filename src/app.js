@@ -23,16 +23,18 @@ const reportShare = bindReportShare(() => report);
 let previousSnapshot = null;
 let externalLock = false;
 let importCandidate = null, importGeneration = 0;
+function acquireAnalysis() {
+  if (externalLock || controller) return null;
+  lockAnalysis(true);
+  return () => lockAnalysis(false);
+}
 const projectComparison = bindProjectComparison($('compare-projects'), {
-  acquire() {
-    if (externalLock || controller) return null;
-    lockAnalysis(true);
-    return () => lockAnalysis(false);
-  },
+  acquire: acquireAnalysis,
   openReport: openCollectedReport,
   record: (repo, snapshot, options) => recordWatchlist(repo, snapshot, options)
 });
 const recordWatchlist = bindWatchlist($('watchlist'), {
+  acquire: acquireAnalysis,
   currentReport: () => report,
   wasAnalysisCanceled: () => queryState === 'canceled',
   quickAdd: $('watch-current'),
@@ -390,7 +392,7 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
     }
     if (trackDirect) {
       recordAnalysis(success ? 'analysis_success' : 'analysis_failure', 'github');
-      if (success) await recordWatchlist(repo, snapshot, { preserveOnIncomplete: Boolean(pause || collectionError) });
+      if (success) await recordWatchlist(repo, snapshot, { preserveOnIncomplete: true });
     }
     return success;
   }

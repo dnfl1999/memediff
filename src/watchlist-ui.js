@@ -3,6 +3,8 @@ import { dailyCommitRate, dailyRateLabel } from './activity-rate.js';
 import { observedCount } from './period-evidence.js';
 import { el, link } from './report-dom.js';
 import { downloadBlob } from './download.js';
+import { bindWatch } from './watch-ui.js';
+import { parseRepo } from './core.js';
 import * as watchlist from './watchlist.js';
 
 // A cached data module can still back the list while it lacks newer weekly actions.
@@ -17,7 +19,7 @@ function activity(entry) {
   return `${commits} · ${releases}`;
 }
 
-export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyze, compare, quickAdd, openLink, onWatchlistChange }) {
+export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyze, compare, quickAdd, openLink, onWatchlistChange, acquire }) {
   if (!root?.querySelector) return () => {};
   const form = root.querySelector('form');
   const input = form.querySelector('input');
@@ -40,6 +42,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
   let copyingWeekly = false;
   let weeklyCopyRevision = 0;
   const manualWeeklyCopyMessage = 'Clipboard unavailable. Copy the selected weekly summary manually.';
+  const updateWatch = bindWatch(root.querySelector('#watch'), acquire);
 
   async function update(operation) {
     const locks = window.navigator?.locks;
@@ -99,11 +102,12 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     return exportWatchlistWeeklySummary(localStorage, now);
   }
 
-  function render() {
+  function render(pickRepo) {
     ageLabels.clear();
     if (!root.open) return;
     try {
       const entries = readWatchlist(localStorage);
+      updateWatch(entries, typeof pickRepo === 'string' ? pickRepo : null);
       const observations = entries.map(({ repo, last: stored, restored }) => ({
         repo, stored, restored, last: savedWatchlistObservation(stored)
       }));
@@ -117,6 +121,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
       if (!entries.length) list.append(el('li', 'Your watchlist is empty.', 'small'));
       if (backup) backup.disabled = !entries.length;
     } catch {
+      updateWatch(null);
       weeklySummary.hidden = true;
       weeklyCounts.textContent = '';
       updateWeeklyActions(false);
@@ -241,8 +246,38 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
   });
   window.addEventListener('pageshow', () => refreshAges());
   function openFromHash() {
-    if (window.location.hash === '#watchlist') root.open = true;
+    if (['#watchlist', '#watch'].includes(window.location.hash)) root.open = true;
   }
+  const search = document.getElementById('repository-search');
+  document.getElementById('open-watch')?.addEventListener('click', event => {
+    if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) root.open = true;
+  });
+  root.querySelector('#watch-search')?.addEventListener('click', () => {
+    search.open = true;
+    search.scrollIntoView({ block: 'start' });
+    const name = search.querySelector('#search-name');
+    name.focus();
+    name.select();
+  });
+  search?.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-watch-repo]');
+    if (!button || !root.querySelector('#watch-added')) return;
+    button.disabled = true;
+    try {
+      const repo = parseRepo(button.dataset.watchRepo);
+      await update(() => {
+        if (!readWatchlist(localStorage).some(item => item.repo === repo)) addWatchedRepo(localStorage, repo);
+      });
+      root.open = true;
+      render(repo);
+    } catch (error) {
+      root.open = true;
+      say(error instanceof DOMException ? 'Could not save the watchlist in this browser.' : error.message, true);
+      status.focus();
+    } finally {
+      button.disabled = false;
+    }
+  });
   openLink?.addEventListener('click', event => {
     if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) root.open = true;
   });

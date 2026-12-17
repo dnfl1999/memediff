@@ -5,13 +5,13 @@ const validTime = value => Number.isFinite(value) && Number.isFinite(new Date(va
 const minimumPause = 60_000;
 const requestState = new WeakMap();
 
-export function githubQuota(headers, now = Date.now()) {
+export function githubQuota(headers, now = Date.now(), denied = false) {
   const remaining = integer(headers.get('x-ratelimit-remaining'));
   const reset = integer(headers.get('x-ratelimit-reset'));
   const retryHeader = headers.get('retry-after');
   const delay = integer(retryHeader);
   const retry = delay === null ? (/^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(retryHeader ?? '') ? Date.parse(retryHeader) : NaN) : now + delay * 1000;
-  const resetTime = remaining === 0 && reset !== null ? reset * 1000 : NaN;
+  const resetTime = (remaining === 0 || denied) && reset !== null ? reset * 1000 : NaN;
   const usable = [retry, resetTime].filter(value => validTime(value) && value >= now);
   const resumeAt = usable.length ? Math.max(...usable) : null;
   const timeText = resumeAt === null ? 'Retry time unavailable.' : 'Retry at ' + formatDate(resumeAt) + '.';
@@ -26,7 +26,9 @@ async function githubPause(response, quota, now) {
   }
   let message, reason = 'rate-limit';
   if (status === 403 || status === 429) {
-    message = `GitHub API rate limit or access denied (${status}).`;
+    message = quota.remaining === 0 || status === 429
+      ? `GitHub API rate limit reached (${status}).`
+      : 'GitHub API rate limit or access denied (403).';
     if (status === 403 && quota.remaining !== 0 && !quota.hasRetry) {
       const body = await response.json().catch(() => null);
       if (typeof body?.message !== 'string' || !/rate limit|abuse detection/i.test(body.message)) {
@@ -57,14 +59,14 @@ export async function requestGitHub(fetcher, url, { signal, beforeRequest } = {}
   try {
     await previous;
     signal?.throwIfAborted();
-    if (state.pause && Date.now() < state.pause.until) return { pause: state.pause.message, pauseReason: state.pause.reason };
+    if (state.pause && Date.now() < state.pause.until) return { pause: state.pause.message, pauseReason: state.pause.reason, pauseUntil: state.pause.until };
     beforeRequest?.();
     const response = await fetcher(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer',
       headers: { Accept: 'application/vnd.github+json' } });
     const now = Date.now();
-    const quota = githubQuota(response.headers, now);
+    const quota = githubQuota(response.headers, now, response.status === 403 || response.status === 429);
     state.pause = await githubPause(response, quota, now);
-    return { response, quota, pause: state.pause?.message, pauseReason: state.pause?.reason };
+    return { response, quota, pause: state.pause?.message, pauseReason: state.pause?.reason, pauseUntil: state.pause?.until };
   } finally {
     finish();
   }
