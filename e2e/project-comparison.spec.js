@@ -140,3 +140,79 @@ test('a shared comparison restores projects and period before any GitHub request
   expect(requests.filter(request => request.pathname.endsWith('/commits'))).toHaveLength(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('a failed release collection identifies the partial project without hiding observed commits', async ({page, diagnostics}) => {
+  diagnostics.expectedStatuses = [500];
+  const {panel, requests} = await setup(page);
+  await page.route(/\/repos\/fixture\/alpha\/releases\?/, route => {
+    requests.push(new URL(route.request().url()));
+    return route.fulfill({status: 500, json: {}});
+  });
+  await panel.getByLabel('GitHub repository A').fill('fixture/alpha');
+  await panel.getByLabel('GitHub repository B').fill('fixture/beta');
+  await panel.getByRole('button', {name: 'Compare projects'}).click();
+  const status = panel.getByRole('status');
+  await expect(status).toContainText('fixture/alpha: Partial collection. Incomplete: public releases.');
+  await expect(status).not.toContainText('fixture/beta');
+  const alpha = panel.getByRole('article', {name: 'fixture/alpha comparison'});
+  await expect(alpha.locator('.warning')).toContainText('Incomplete: public releases.');
+  await expect(alpha.locator('dd').first()).toHaveText('1');
+  await expect(alpha.locator('dd').nth(1)).toHaveText('Unknown');
+  const beta = panel.getByRole('article', {name: 'fixture/beta comparison'});
+  await expect(beta.locator('.warning')).toHaveCount(0);
+  await expect(beta.locator('dd')).toHaveText(['3', '1', '3', '0.1 commits/day']);
+  await panel.getByLabel('Project comparison period').selectOption('7');
+  await expect(alpha.locator('dd').nth(1)).toHaveText('Unknown');
+  await expect(alpha.locator('.warning')).toContainText('Incomplete: public releases.');
+  expect(requests.map(url => url.pathname)).toEqual([
+    '/repos/fixture/alpha', '/repos/fixture/alpha/commits', '/repos/fixture/alpha/releases',
+    '/repos/fixture/beta', '/repos/fixture/beta/commits', '/repos/fixture/beta/releases'
+  ]);
+});
+
+test('a rate limit on the second release collection remains visible beside the partial report', async ({page, diagnostics}) => {
+  diagnostics.expectedStatuses = [429];
+  const {panel, requests} = await setup(page);
+  await page.route(/\/repos\/fixture\/beta\/releases\?/, route => {
+    requests.push(new URL(route.request().url()));
+    return route.fulfill({status: 429, headers: {'Retry-After': '60'}, json: {}});
+  });
+  await panel.getByLabel('GitHub repository A').fill('fixture/alpha');
+  await panel.getByLabel('GitHub repository B').fill('fixture/beta');
+  await panel.getByRole('button', {name: 'Compare projects'}).click();
+  const status = panel.getByRole('status');
+  await expect(status).toContainText('fixture/beta: Partial collection. Incomplete: public releases.');
+  await expect(status).toContainText(/rate limit|429/i);
+  const beta = panel.getByRole('article', {name: 'fixture/beta comparison'});
+  await expect(beta.locator('.warning')).toContainText(/rate limit|429/i);
+  await expect(beta.locator('dd').first()).toHaveText('3');
+  await expect(beta.locator('dd').nth(1)).toHaveText('Unknown');
+  await expect(panel.getByRole('article', {name: 'fixture/alpha comparison'}).locator('dd').nth(1)).toHaveText('1');
+  expect(requests.map(url => url.pathname)).toEqual([
+    '/repos/fixture/alpha', '/repos/fixture/alpha/commits', '/repos/fixture/alpha/releases',
+    '/repos/fixture/beta', '/repos/fixture/beta/commits', '/repos/fixture/beta/releases'
+  ]);
+});
+
+test('a first-project rate limit explains why the second report is unavailable and stops requests', async ({page, diagnostics}) => {
+  diagnostics.expectedStatuses = [429];
+  const {panel, requests} = await setup(page);
+  await page.route(/\/repos\/fixture\/alpha\/releases\?/, route => {
+    requests.push(new URL(route.request().url()));
+    return route.fulfill({status: 429, headers: {'Retry-After': '60'}, json: {}});
+  });
+  await panel.getByLabel('GitHub repository A').fill('fixture/alpha');
+  await panel.getByLabel('GitHub repository B').fill('fixture/beta');
+  await panel.getByRole('button', {name: 'Compare projects'}).click();
+  const status = panel.getByRole('status');
+  await expect(status).toContainText('fixture/alpha: Partial collection. Incomplete: public releases.');
+  await expect(status).toContainText('fixture/beta: Report unavailable.');
+  await expect(status).toContainText(/rate limit|429/i);
+  const beta = panel.getByRole('article', {name: 'fixture/beta comparison'});
+  await expect(beta.locator('.warning')).toContainText('Unknown · Report unavailable.');
+  await expect(beta.locator('dd')).toHaveCount(0);
+  await expect(panel.getByRole('button', {name: 'Compare projects'})).toBeEnabled();
+  expect(requests.map(url => url.pathname)).toEqual([
+    '/repos/fixture/alpha', '/repos/fixture/alpha/commits', '/repos/fixture/alpha/releases'
+  ]);
+});

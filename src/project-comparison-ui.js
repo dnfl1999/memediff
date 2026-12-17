@@ -13,6 +13,18 @@ function normalizedRepo(value) {
   catch { return null; }
 }
 
+function collectionWarning(result) {
+  const { report, rateLimit, collectionInterrupted } = result;
+  if (!report) return 'Report unavailable. ' + (rateLimit || result.error);
+  const missing = [];
+  if (!report.coverage.commits) missing.push('commits');
+  if (!report.coverage.releases) missing.push('public releases');
+  const reason = rateLimit || (collectionInterrupted ? 'Collection interrupted.' : '');
+  if (!missing.length && !reason && hasActivityObservation(report)) return '';
+  const state = hasActivityObservation(report) ? 'Partial collection.' : 'Activity unavailable.';
+  return [state, missing.length ? 'Incomplete: ' + missing.join(' and ') + '.' : '', reason].filter(Boolean).join(' ');
+}
+
 function summaryCard(result, days, openReport) {
   const card = el('article', null, 'period-activity');
   const repo = result.report?.repo ?? result.repo;
@@ -20,10 +32,9 @@ function summaryCard(result, days, openReport) {
   title.append(link(repo, 'https://github.com/' + repo));
   card.setAttribute('aria-label', repo + ' comparison');
   card.append(title);
-  if (!result.report) {
-    card.append(el('p', 'Unknown · ' + result.error, 'warning'));
-    return card;
-  }
+  const warning = collectionWarning(result);
+  if (warning) card.append(el('p', (result.report ? '' : 'Unknown · ') + warning, 'warning'));
+  if (!result.report) return card;
   const { report } = result;
   const metrics = report.metrics[days];
   const rate = rollingActivity(report, days)?.rate ?? null;
@@ -152,8 +163,12 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
         }
       }
       render();
-      const available = applied.projects.filter(row => hasActivityObservation(row.report)).length;
-      say(available === 2 ? 'Project comparison ready.' : 'Some GitHub reports are unavailable. See the results for details.', available !== 2);
+      const warnings = [];
+      for (const row of applied.projects) {
+        const warning = collectionWarning(row);
+        if (warning) warnings.push((row.report?.repo ?? row.repo) + ': ' + warning);
+      }
+      say(warnings.length ? warnings.join(' ') : 'Project comparison ready.', warnings.length > 0);
     } catch (error) {
       say(signal.aborted ? timedOut ? 'Project comparison timed out.' : 'Project comparison canceled.' : error.message, true);
     } finally {
