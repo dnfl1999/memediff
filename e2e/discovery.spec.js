@@ -1,6 +1,14 @@
 import {test,expect,mockGitHub,downloadReport,analyze,openAdvanced} from './helpers.js';
 const ca='DPcyk5GUWkjtZV6PXzrxsAyAUKGZ4pkUsHb9cFnBfork';
 async function open(page){await page.goto('./');await page.locator('#repository-search > summary').click();}
+async function checkViteReceipt(page) {
+  const image = page.locator('img[src="../assets/examples/vitejs-vite.png"]');
+  await expect(image).toBeVisible();
+  await expect(image).toHaveJSProperty('complete', true);
+  await image.evaluate(img => img.decode());
+  await expect(image).toHaveJSProperty('naturalWidth', 1400);
+  await expect(image).toHaveJSProperty('naturalHeight', 1020);
+}
 test('project documentation suggestions name the source without querying GitHub', async ({ page }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
   const api = await mockGitHub(page);
@@ -139,6 +147,7 @@ test('web project names offer documented repositories and the recorded Vite case
   await documented.getByRole('link', { name: 'Read the recorded Vite case study' }).click();
   const reopen = page.getByRole('link', { name: 'Open Vite in MemeDiff' });
   await expect(reopen).toBeVisible();
+  await checkViteReceipt(page);
   await reopen.click();
   await expect(page.locator('#repo')).toHaveValue('vitejs/vite');
   await expect(page.locator('#report')).toBeHidden();
