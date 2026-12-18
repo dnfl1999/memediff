@@ -35,9 +35,25 @@ test('release evidence keeps the newest title and only links to that repositoryâ
   withUser.username = 'fixture';
   for (const url of [null, tag.replace('Project', 'Other'), tag.replace('github.com', 'github.com.example.org'),
     tag.replace('https:', 'http:'), withUser.href, tag + '?q=1', tag + '#notes',
-    tag.replace('tag/series%2Fv1', 'latest'), tag.replace('series%2Fv1', ''), tag + 'x'.repeat(2050)]) {
+    tag.replace('releases/tag/series%2Fv1', 'issues/1'), tag.replace('tag/series%2Fv1', 'latest'),
+    tag.replace('series%2Fv1', ''), tag + 'x'.repeat(2050)]) {
     assert.deepEqual(result(url), { name: 'Preview', publishedAt: release.date, prerelease: true, url: null });
   }
+});
+
+test('release metrics and the comparison agree at the seven-day boundary after filtering drafts and future rows', async () => {
+  const release = (id, at) => ({ id, tag_name: 'v' + id, published_at: new Date(at).toISOString(),
+    html_url: 'https://github.com/fixture/a/releases/tag/v' + id });
+  const newest = { ...release(2, now - 7 * DAY), name: 'sdk@2-rc', prerelease: true };
+  const rows = [release(1, now - 8 * DAY), newest, release(3, now + 1), { ...release(4, now), draft: true }];
+  const report = await fetchReport('fixture/a', '', { now, fetcher: async url =>
+    Response.json(url.endsWith('/fixture/a') ? { full_name: 'fixture/a', default_branch: 'main' } :
+      url.includes('/releases?') ? rows : []) });
+  assert.equal(report.metrics[7].releases, 1);
+  assert.equal(report.metrics[30].releases, 2);
+  const latest = latestObservedRelease(report, 7);
+  assert.deepEqual(latest, { name: newest.name, publishedAt: newest.published_at, prerelease: true, url: newest.html_url });
+  assert.deepEqual(latestObservedRelease(report, 30), latest);
 });
 
 test('a missing release type stays unknown in comparison without adding fields to schema 1', async () => {

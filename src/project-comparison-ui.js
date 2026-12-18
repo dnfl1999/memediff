@@ -1,6 +1,7 @@
 import { DAY, inWindow, parseRepo } from './core.js';
 import { dailyRateLabel, hasActivityObservation, rollingActivity } from './activity-rate.js';
 import { observedCount, periodRange } from './period-evidence.js';
+import { formatDate } from './format.js';
 import { el, link } from './report-dom.js';
 import { compareProjects, latestObservedRelease } from './project-comparison.js';
 import { sharedProjectComparison } from './share.js';
@@ -37,9 +38,10 @@ function releaseEvidence(report, days) {
   const heading = el('div', null, 'release-heading');
   const type = prerelease === null ? 'Release type unknown' : prerelease ? 'Pre-release' : 'Regular release';
   heading.append(el('strong', 'Latest observed release'), el('span', type, prerelease ? 'preview-type' : ''));
-  const time = el('time', publishedAt);
+  const time = el('time', formatDate(publishedAt));
   time.dateTime = publishedAt;
-  const published = el('span', 'Published (UTC) ', 'small');
+  time.title = publishedAt;
+  const published = el('span', 'Published ', 'small');
   published.append(time);
   evidence.append(heading, url ? link(name, url) : el('span', name), published);
   if (!url) evidence.append(el('span', 'GitHub release link unavailable.', 'small'));

@@ -247,9 +247,10 @@ for (const outcome of ['canceled', 'timed out']) {
     expect(JSON.parse(before)[0].last.observedAt).toBe(date(0));
     const releases = results.locator('.comparison-release');
     async function expectOriginalReleases() {
-      await expect(releases.locator('time')).toHaveText([date(3), date(3)]);
+      await expect(releases.locator('time')).toHaveText([/Nov 27, 2026, 03:15:00 UTC/, /Nov 27, 2026, 03:15:00 UTC/]);
       await expect(releases.locator('a')).toHaveText(['Observed release', 'Observed release']);
       for (const [i, repo] of ['alpha', 'beta'].entries()) {
+        await expect(releases.nth(i).locator('time')).toHaveAttribute('datetime', date(3));
         await expect(releases.nth(i)).toContainText('Regular release');
         await expect(releases.nth(i).locator('a')).toHaveAttribute('href', 'https://github.com/fixture/' + repo + '/releases/tag/v1');
       }
@@ -363,11 +364,11 @@ test('comparison shows the newest observed release in each UTC window without re
   const alpha = panel.getByRole('article', {name: 'fixture/alpha comparison'}).locator('.comparison-release');
   const beta = panel.getByRole('article', {name: 'fixture/beta comparison'}).locator('.comparison-release');
   await expect(alpha).toContainText('Latest observed release');
-  await expect(alpha).toContainText('Published (UTC)');
+  await expect(alpha).toContainText('Published Nov 28, 2026, 03:15:00 UTC');
   await expect(alpha.locator('time')).toHaveAttribute('datetime', date(2));
   await expect(panel).toContainText('500 releases per repository');
   await expect(alpha).toContainText('Pre-release');
-  await expect(alpha).toContainText(date(2));
+  await expect(alpha.locator('time')).toHaveAttribute('title', date(2));
   await expect(alpha).not.toContainText('Older version');
   await expect(alpha).not.toContainText('Outside the window');
   const preview = alpha.getByRole('link', {name: longName});
@@ -376,7 +377,8 @@ test('comparison shows the newest observed release in each UTC window without re
   await preview.focus();
   await expect(preview).toBeFocused();
   await expect(beta).toContainText('Regular release');
-  await expect(beta).toContainText(date(12));
+  await expect(beta.locator('time')).toHaveAttribute('datetime', date(12));
+  await expect(beta.locator('time')).toHaveText('Nov 18, 2026, 03:15:00 UTC');
   await expect(beta.getByRole('link', {name: 'Stable version'})).toHaveAttribute('href', 'https://github.com/fixture/beta/releases/tag/v4');
   const sources = panel.locator('.source-list a[href*="/releases/tag/"]');
   await expect(sources).toHaveCount(2);
@@ -469,10 +471,56 @@ test('an interrupted second page keeps observed release evidence, UTC cutoffs an
   await expect(observed).toHaveText('Public releases unknown for this period.');
   await expect(alpha.locator('a[href*="/releases/tag/"]')).toHaveCount(0);
   await expect(beta.locator('dd').nth(1)).toHaveText('1');
-  await expect(beta.locator('.comparison-release time')).toHaveText(date(7));
+  await expect(beta.locator('.comparison-release time')).toHaveAttribute('datetime', date(7));
   await expect(beta.locator('.comparison-release a')).toHaveText('v7');
   await duration.selectOption('30');
   await expect(observed.locator('a')).toHaveAttribute('href', source);
   await expect(observed).toContainText('Newer releases may be missing.');
   expect(requests).toHaveLength(collected);
+});
+
+test('a rejected release keeps incomplete and confirmed zero counts distinct across period changes', async ({page}) => {
+  const {panel, requests} = await setup(page);
+  const title = 'sdk@' + 'x'.repeat(105) + '-rc.1';
+  const tag = 'https://github.com/fixture/beta/releases/tag/sdk%402-rc.1';
+  await page.route(/\/repos\/fixture\/(alpha|beta)\/releases\?/, route => {
+    const url = new URL(route.request().url());
+    requests.push(url);
+    return route.fulfill({json: url.pathname.includes('/alpha/') ? [] : [
+      {id: 1, name: 'Earlier', published_at: date(15), prerelease: false, html_url: 'https://github.com/fixture/beta/releases/tag/v1'},
+      {id: 2, name: title, published_at: date(8), prerelease: true, html_url: tag},
+      {id: 3, name: 'Wrong repo', published_at: date(2), html_url: 'https://github.com/fixture/other/releases/tag/v3'}
+    ]});
+  });
+  await panel.getByLabel('GitHub repository A').fill('fixture/alpha');
+  await panel.getByLabel('GitHub repository B').fill('fixture/beta');
+  expect(requests).toHaveLength(0);
+  await panel.getByRole('button', {name: 'Compare projects'}).click();
+  const alpha = panel.getByRole('article', {name: 'fixture/alpha comparison'});
+  const beta = panel.getByRole('article', {name: 'fixture/beta comparison'});
+  const evidence = beta.locator('.comparison-release');
+  const source = beta.locator('.source-list a[href*="/releases/tag/"]');
+  const period = panel.getByLabel('Project comparison period');
+  await expect(alpha.locator('.comparison-release')).toHaveText('No public releases in this period.');
+  await expect(alpha.locator('a[href*="/releases/tag/"]')).toHaveCount(0);
+  await expect(beta.locator('dd').nth(1)).toHaveText('2 observed');
+  await expect(evidence).toContainText('Latest observed release');
+  await expect(evidence).toContainText('Pre-release');
+  await expect(evidence.locator('time')).toHaveAttribute('datetime', date(8));
+  await expect(evidence.locator('time')).toHaveText('Nov 22, 2026, 03:15:00 UTC');
+  await expect(evidence.getByRole('link', {name: title})).toHaveAttribute('href', tag);
+  await expect(source).toHaveAttribute('href', tag);
+  await expect(beta.locator('a[href*="/fixture/other/"]')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const collected = requests.map(url => url.href);
+  expect(collected).toHaveLength(6);
+  await period.selectOption('7');
+  await expect(alpha.locator('dd').nth(1)).toHaveText('0');
+  await expect(beta.locator('dd').nth(1)).toHaveText('Unknown');
+  await expect(evidence).toHaveText('Public releases unknown for this period.');
+  await expect(beta.locator('a[href*="/releases/tag/"], .comparison-release time')).toHaveCount(0);
+  await period.selectOption('30');
+  await expect(evidence.locator('a')).toHaveAttribute('href', tag);
+  await expect(source).toHaveAttribute('href', tag);
+  expect(requests.map(url => url.href)).toEqual(collected);
 });
