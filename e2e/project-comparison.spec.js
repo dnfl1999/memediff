@@ -216,3 +216,96 @@ test('a first-project rate limit explains why the second report is unavailable a
     '/repos/fixture/alpha', '/repos/fixture/alpha/commits', '/repos/fixture/alpha/releases'
   ]);
 });
+
+for (const outcome of ['canceled', 'timed out']) {
+  test(`a ${outcome} refresh keeps the previous comparison and saved observation for the same pair`, async ({page, diagnostics}, info) => {
+    if (info.project.name === 'mobile') await page.setViewportSize({width: 360, height: 800});
+    await page.clock.install({time: now});
+    const {panel, requests} = await setup(page);
+    const first = panel.getByLabel('GitHub repository A');
+    const second = panel.getByLabel('GitHub repository B');
+    const duration = panel.getByLabel('Project comparison period');
+    const submit = panel.getByRole('button', {name: 'Compare projects'});
+    const cancel = panel.locator('#cancel-project-comparison');
+    const status = panel.locator('#project-status');
+    const results = panel.locator('#project-results');
+    const beta = panel.getByRole('article', {name: 'fixture/beta comparison'});
+    const watch = page.locator('#watchlist');
+    await watch.locator('summary').first().click();
+    await watch.getByRole('textbox', {name: 'GitHub repository to watch'}).fill('fixture/alpha');
+    await watch.getByRole('button', {name: 'Add repository'}).click();
+    await expect(watch).toContainText('Added fixture/alpha.');
+    await first.fill('fixture/alpha');
+    await second.fill('fixture/beta');
+    await submit.click();
+    await expect(status).toHaveText('Project comparison ready.');
+    const originalWindow = await results.locator('.period-range').innerText();
+    expect(originalWindow).toContain(date(0));
+    const saved = () => page.evaluate(key => navigator.locks.request(key, () => localStorage.getItem(key)), 'memediff:watchlist:v1');
+    const before = await saved();
+    expect(JSON.parse(before)[0].last.observedAt).toBe(date(0));
+    const collected = requests.length;
+
+    // Let A finish before interrupting B. Neither half of the new pair should be applied.
+    await page.clock.setFixedTime(now + day);
+    await first.fill('https://github.com/Fixture/Alpha.GIT');
+    const pendingURL = 'https://api.github.com/repos/fixture/beta';
+    diagnostics.allowApiAbort = true;
+    async function interruptComparison(repo) {
+      const start = requests.length;
+      let pending;
+      await page.route(pendingURL, route => {
+        requests.push(new URL(route.request().url()));
+        pending = route;
+      }, {times: 1});
+      try {
+        await submit.click();
+        const path = '/repos/' + repo;
+        await expect.poll(() => requests.slice(start).map(url => url.pathname)).toEqual([
+          path, path + '/commits', path + '/releases', '/repos/fixture/beta'
+        ]);
+        await expect(submit).toBeDisabled();
+        await expect(results).toBeHidden();
+        if (outcome === 'canceled') await cancel.click();
+        else await page.clock.fastForward(60_000);
+        await expect(status).toContainText(`Project comparison ${outcome}.`);
+      } finally {
+        await pending?.fulfill({json: {full_name: 'fixture/beta', default_branch: 'main', private: false}});
+      }
+    }
+    await interruptComparison('fixture/alpha');
+    await expect(cancel).toBeHidden();
+    for (const control of [first, second, duration, submit, page.locator('#analyze')]) await expect(control).toBeEnabled();
+    await expect(results).toBeVisible();
+    await expect(status).toContainText('Showing the previous comparison from ' + date(0));
+    await expect(results.locator('.period-range')).toHaveText(originalWindow);
+    await expect(beta.locator('dd')).toHaveText(['3', '1', '3', '0.1 commits/day']);
+    await duration.selectOption('7');
+    await expect(status).toContainText('Showing the previous comparison');
+    await expect(results.locator('.period-range')).toContainText(date(0));
+    await expect(beta.locator('dd')).toHaveText(['2', '1', '2', '0.286 commits/day']);
+    await beta.getByText('Original GitHub evidence').click();
+    await expect(beta.locator('.source-list a').first()).toHaveAttribute('href', 'https://github.com/fixture/beta/commit/' + 'a'.repeat(40));
+    expect(await saved()).toBe(before);
+    expect(requests).toHaveLength(collected + 4);
+
+    if (outcome === 'canceled') {
+      await first.fill('fixture/gamma');
+      await expect(results).toBeHidden();
+      await expect(results.locator('article')).toHaveCount(0);
+      await expect(status).toContainText('Repositories changed.');
+      expect(requests).toHaveLength(collected + 4);
+      await interruptComparison('fixture/gamma');
+      await expect(status).toHaveText('Project comparison canceled.');
+      await expect(results).toBeHidden();
+      expect(await saved()).toBe(before);
+      expect(requests).toHaveLength(collected + 8);
+    } else {
+      await submit.click();
+      await expect(status).toHaveText('Project comparison ready.');
+      await expect(results.locator('.period-range')).toContainText(date(-1));
+      expect(requests).toHaveLength(collected + 10);
+    }
+    expect(diagnostics.failures.filter(failure => failure.url !== pendingURL)).toEqual([]);
+  });
+}

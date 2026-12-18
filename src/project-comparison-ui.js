@@ -92,6 +92,11 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     status.classList.toggle('error', error);
   }
 
+  function matchesInputs(comparison) {
+    return normalizedRepo(first.value) === comparison.projects[0].repo &&
+      normalizedRepo(second.value) === comparison.projects[1].repo;
+  }
+
   function refreshWatchlist() {
     if (!root.open) return;
     let entries = [];
@@ -148,6 +153,7 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     const { signal } = controller;
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 60000);
+    const previous = applied;
     applied = null;
     render();
     for (const control of controls) control.disabled = true;
@@ -170,7 +176,17 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
       }
       say(warnings.length ? warnings.join(' ') : 'Project comparison ready.', warnings.length > 0);
     } catch (error) {
-      say(signal.aborted ? timedOut ? 'Project comparison timed out.' : 'Project comparison canceled.' : error.message, true);
+      if (!signal.aborted) {
+        say(error.message, true);
+        return;
+      }
+      let message = timedOut ? 'Project comparison timed out.' : 'Project comparison canceled.';
+      if (previous && matchesInputs(previous)) {
+        applied = previous;
+        render();
+        message += ' Showing the previous comparison from ' + new Date(previous.now).toISOString() + '.';
+      }
+      say(message, true);
     } finally {
       clearTimeout(timer);
       controller = null;
@@ -189,8 +205,8 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     savedSecond.value = '';
     (normalizedRepo(first.value) ? submit : first).focus();
   });
-  for (const [index, input] of [first, second].entries()) input.addEventListener('input', () => {
-    if (!applied || normalizedRepo(input.value) === applied.projects[index].repo) return;
+  for (const input of [first, second]) input.addEventListener('input', () => {
+    if (!applied || matchesInputs(applied)) return;
     applied = null;
     render();
     say('Repositories changed. Select Compare projects to collect the new pair.');
