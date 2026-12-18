@@ -162,6 +162,8 @@ async function collect(repoInput, tokenInput, { fetcher = fetch, now = Date.now(
     if (!url || !Number.isSafeInteger(entry.id) || entry.id <= 0) { rs.complete = false; continue; }
     const name = String(entry.name || entry.tag_name || 'Release').slice(0, 180);
     const release = { id: entry.id, name, date, prerelease: entry.prerelease === true, url };
+    // Schema 1 requires a boolean. Keep missing type information for the live UI only.
+    if (typeof entry.prerelease !== 'boolean') Object.defineProperty(release, 'typeUnknown', { value: true });
     if (watchStart !== undefined && typeof entry.tag_name === 'string') release.tag = entry.tag_name;
     releasesById.set(entry.id, release);
   }

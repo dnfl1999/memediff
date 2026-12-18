@@ -2,7 +2,7 @@ import { DAY, inWindow, parseRepo } from './core.js';
 import { dailyRateLabel, hasActivityObservation, rollingActivity } from './activity-rate.js';
 import { observedCount, periodRange } from './period-evidence.js';
 import { el, link } from './report-dom.js';
-import { compareProjects } from './project-comparison.js';
+import { compareProjects, latestObservedRelease } from './project-comparison.js';
 import { sharedProjectComparison } from './share.js';
 import { readWatchlist } from './watchlist.js';
 
@@ -26,35 +26,24 @@ function collectionWarning(result) {
 }
 
 function releaseEvidence(report, days) {
-  const evidence = el('p', null, 'comparison-release');
-  evidence.style.overflowWrap = 'anywhere';
-  const now = Date.parse(report.fetchedAt);
+  const evidence = el('div', null, 'comparison-release');
   const complete = report.coverage.releases;
-  let latest = null;
-  for (const row of report.releases) {
-    if (!inWindow(row.date, now, days)) continue;
-    if (!latest || Date.parse(row.date) > Date.parse(latest.date)) latest = row;
-  }
+  const latest = latestObservedRelease(report, days);
   if (!latest) {
     evidence.textContent = complete ? 'No public releases in this period.' : 'Public releases unknown for this period.';
     return { evidence, url: null };
   }
-  const label = complete ? 'Latest public release' : 'Latest observed release · Incomplete collection';
-  const name = latest.name || latest.tag || 'Unnamed release';
-  const type = latest.prerelease === true ? 'Pre-release' :
-    latest.prerelease === false ? 'Regular release' : 'Release type unknown';
-  let url = null;
-  try {
-    const source = new URL(latest.url);
-    const prefix = '/' + report.repo.toLowerCase() + '/releases/tag/';
-    if (source.origin === 'https://github.com' && !source.username && !source.password &&
-        source.pathname.toLowerCase().startsWith(prefix) && source.pathname.length > prefix.length) {
-      url = source.href;
-    }
-  } catch { /* Keep the observed release visible without an invalid source. */ }
-  evidence.append(el('strong', label), el('br'), url ? link(name, url) : el('span', name),
-    el('br'), el('span', type + ' · ' + new Date(latest.date).toISOString(), 'small'));
-  if (!url) evidence.append(el('br'), el('span', 'Release link unavailable.', 'small'));
+  const { name, url, prerelease, publishedAt } = latest;
+  const heading = el('div', null, 'release-heading');
+  const type = prerelease === null ? 'Release type unknown' : prerelease ? 'Pre-release' : 'Regular release';
+  heading.append(el('strong', 'Latest observed release'), el('span', type, prerelease ? 'preview-type' : ''));
+  const time = el('time', publishedAt);
+  time.dateTime = publishedAt;
+  const published = el('span', 'Published (UTC) ', 'small');
+  published.append(time);
+  evidence.append(heading, url ? link(name, url) : el('span', name), published);
+  if (!url) evidence.append(el('span', 'GitHub release link unavailable.', 'small'));
+  if (!complete) evidence.append(el('span', 'Incomplete collection. Newer releases may be missing.', 'warning'));
   return { evidence, url };
 }
 
@@ -172,7 +161,10 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     cards.append(...applied.projects.map(project => summaryCard(project, days, (report, selectedDays) => {
       if (!openReport(report, selectedDays)) say('Wait for the current analysis or cancel it before opening a report.', true);
     })));
-    results.append(el('p', 'Applied project comparison period: ' + days + ' days · Shared UTC observation window ' + window, 'period-range'), cards);
+    results.append(el('p', 'Applied project comparison period: ' + days + ' days · Shared UTC observation window ' + window, 'period-range'));
+    const limit = applied.projects.find(row => row.report)?.report.coverage.maxReleases;
+    if (limit) results.append(el('p', 'Up to ' + limit + ' releases per repository, including pre-releases. Select a release name to open it on GitHub.', 'small'));
+    results.append(cards);
   }
 
   form.addEventListener('submit', async event => {

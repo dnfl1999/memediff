@@ -1,8 +1,57 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareProjects } from '../src/project-comparison.js';
+import { compareProjects, latestObservedRelease } from '../src/project-comparison.js';
+import { DAY } from '../src/core.js';
+import { fetchReport } from '../src/github.js';
 
 const now = Date.parse('2026-11-30T03:15:00.375Z');
+
+test('latest observed release uses each exact UTC cutoff without mutating the collection', () => {
+  const date = offset => new Date(now + offset).toISOString();
+  const row = (offset, name) => Object.freeze({ name, date: date(offset), prerelease: false,
+    url: 'https://github.com/fixture/project/releases/tag/' + name });
+  const week = row(-7 * DAY, 'week');
+  const month = row(-30 * DAY, 'month');
+  const report = { repo: 'fixture/project', fetchedAt: date(0), releases: Object.freeze([
+    row(1, 'future'), month, week, row(-7 * DAY - 1, 'older'), { ...week, date: '2026-11-31T03:15:00Z' }
+  ]) };
+  assert.deepEqual(latestObservedRelease(report, 7), { name: 'week', url: week.url, publishedAt: week.date, prerelease: false });
+  assert.equal(latestObservedRelease(report, 30).name, 'week');
+  assert.equal(latestObservedRelease({ ...report, releases: [month] }, 7), null);
+  assert.equal(latestObservedRelease({ ...report, releases: [month] }, 30).name, 'month');
+  assert.equal(latestObservedRelease({ ...report, releases: [row(-30 * DAY - 1, 'outside')] }, 30), null);
+  assert.equal(latestObservedRelease({ ...report, releases: [week, row(0, 'now')] }, 7).name, 'now');
+});
+
+test('release evidence keeps the newest title and only links to that repository’s GitHub tag', () => {
+  const tag = 'https://github.com/Fixture/Project/releases/tag/series%2Fv1';
+  const release = { name: 'Preview', date: new Date(now).toISOString(), prerelease: true };
+  const result = url => latestObservedRelease({
+    repo: 'fixture/project', fetchedAt: release.date,
+    releases: [{ ...release, name: 'Earlier', date: new Date(now - 1000).toISOString(), url: tag }, { ...release, url }]
+  }, 7);
+  assert.deepEqual(result(tag), { name: 'Preview', publishedAt: release.date, prerelease: true, url: tag });
+  const withUser = new URL(tag);
+  withUser.username = 'fixture';
+  for (const url of [null, tag.replace('Project', 'Other'), tag.replace('github.com', 'github.com.example.org'),
+    tag.replace('https:', 'http:'), withUser.href, tag + '?q=1', tag + '#notes',
+    tag.replace('tag/series%2Fv1', 'latest'), tag.replace('series%2Fv1', ''), tag + 'x'.repeat(2050)]) {
+    assert.deepEqual(result(url), { name: 'Preview', publishedAt: release.date, prerelease: true, url: null });
+  }
+});
+
+test('a missing release type stays unknown in comparison without adding fields to schema 1', async () => {
+  const item = { id: 7, published_at: new Date(now).toISOString(), tag_name: 'v7',
+    html_url: 'https://github.com/fixture/project/releases/tag/v7' };
+  const report = await fetchReport('fixture/project', '', { now, fetcher: async url =>
+    Response.json(url.endsWith('/fixture/project') ? { full_name: 'fixture/project', default_branch: 'main' } :
+      url.includes('/releases?') ? [item] : []) });
+  assert.equal(latestObservedRelease(report, 7).prerelease, null);
+  assert.equal(latestObservedRelease(report, 30).name, 'v7');
+  assert.deepEqual(JSON.parse(JSON.stringify(report)).releases, [
+    { id: 7, date: item.published_at, name: 'v7', prerelease: false, url: item.html_url }
+  ]);
+});
 
 test('distinct repositories use the same UTC cutoff and preserve an unavailable project', async () => {
   const calls = [];

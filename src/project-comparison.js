@@ -1,5 +1,31 @@
-import { parseProjectPair } from './core.js';
+import { inWindow, parseProjectPair, utcMillis } from './core.js';
 import { fetchReport } from './github.js';
+import { iso, releaseSource } from './period-evidence.js';
+
+export function latestObservedRelease(report, days) {
+  const now = utcMillis(report.fetchedAt);
+  let latest = null;
+  let publishedAt = -Infinity;
+  for (const row of report.releases) {
+    const at = utcMillis(row.date);
+    if (at > publishedAt && inWindow(row.date, now, days)) {
+      latest = row;
+      publishedAt = at;
+    }
+  }
+  if (!latest) return null;
+  // A repository's /releases/latest URL can point to a different version tomorrow.
+  const source = releaseSource(report.repo, latest.url);
+  const prefix = '/' + report.repo.toLowerCase() + '/releases/tag/';
+  const path = source && new URL(source).pathname.toLowerCase();
+  const url = path?.startsWith(prefix) && path.length > prefix.length && !/[?#]/.test(source) ? source : null;
+  return {
+    name: latest.name?.trim() || latest.tag?.trim() || 'Unnamed release',
+    publishedAt: iso(publishedAt),
+    prerelease: latest.typeUnknown || typeof latest.prerelease !== 'boolean' ? null : latest.prerelease,
+    url
+  };
+}
 
 export async function compareProjects(first, second, { now = Date.now(), signal, read = fetchReport } = {}) {
   const [a, b] = parseProjectPair(first, second);

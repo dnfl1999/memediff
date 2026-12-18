@@ -428,6 +428,20 @@ h2,h3{line-height:1.4}h2{font-size:24px;letter-spacing:-.6px}h3{font-size:16px}.
 .project-watchlist-picker select { display: block; max-width: 100%; margin-top: 4px; }
 .project-stats { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 5px 10px; }
 .project-stats dd { margin: 0; font-weight: 700; }
+.comparison-release {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+.comparison-release .release-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.release-heading span { color: var(--muted); font-size: 13px; }
+.release-heading .preview-type { color: var(--cyan); }
+.comparison-release a { justify-self: start; max-width: 100%; color: var(--lime); text-decoration: underline; text-underline-offset: 3px; }
+.comparison-release time { display: inline-block; max-width: 100%; font-family: var(--mono); }
+.comparison-release .warning { font-size: 13px; }
 #project-results .period-evidence { margin: 12px 0; }
 .hero-actions { margin-top: 14px; }
 .hero-actions .sample-action { color: var(--lime); border-color: #40583b; }
