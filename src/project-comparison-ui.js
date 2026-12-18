@@ -25,6 +25,39 @@ function collectionWarning(result) {
   return [state, missing.length ? 'Incomplete: ' + missing.join(' and ') + '.' : '', reason].filter(Boolean).join(' ');
 }
 
+function releaseEvidence(report, days) {
+  const evidence = el('p', null, 'comparison-release');
+  evidence.style.overflowWrap = 'anywhere';
+  const now = Date.parse(report.fetchedAt);
+  const complete = report.coverage.releases;
+  let latest = null;
+  for (const row of report.releases) {
+    if (!inWindow(row.date, now, days)) continue;
+    if (!latest || Date.parse(row.date) > Date.parse(latest.date)) latest = row;
+  }
+  if (!latest) {
+    evidence.textContent = complete ? 'No public releases in this period.' : 'Public releases unknown for this period.';
+    return { evidence, url: null };
+  }
+  const label = complete ? 'Latest public release' : 'Latest observed release · Incomplete collection';
+  const name = latest.name || latest.tag || 'Unnamed release';
+  const type = latest.prerelease === true ? 'Pre-release' :
+    latest.prerelease === false ? 'Regular release' : 'Release type unknown';
+  let url = null;
+  try {
+    const source = new URL(latest.url);
+    const prefix = '/' + report.repo.toLowerCase() + '/releases/tag/';
+    if (source.origin === 'https://github.com' && !source.username && !source.password &&
+        source.pathname.toLowerCase().startsWith(prefix) && source.pathname.length > prefix.length) {
+      url = source.href;
+    }
+  } catch { /* Keep the observed release visible without an invalid source. */ }
+  evidence.append(el('strong', label), el('br'), url ? link(name, url) : el('span', name),
+    el('br'), el('span', type + ' · ' + new Date(latest.date).toISOString(), 'small'));
+  if (!url) evidence.append(el('br'), el('span', 'Release link unavailable.', 'small'));
+  return { evidence, url };
+}
+
 function summaryCard(result, days, openReport) {
   const card = el('article', null, 'period-activity');
   const repo = result.report?.repo ?? result.repo;
@@ -46,10 +79,11 @@ function summaryCard(result, days, openReport) {
   ];
   const stats = el('dl', null, 'project-stats');
   for (const [label, value] of values) stats.append(el('dt', label), el('dd', value));
+  const release = releaseEvidence(report, days);
   const detail = el('details', null, 'period-evidence');
   const candidates = [
     report.commits.find(row => inWindow(row.date, Date.parse(report.fetchedAt), days))?.url,
-    report.releases.find(row => inWindow(row.date, Date.parse(report.fetchedAt), days))?.url,
+    release.url,
     ...report.evidence
   ].filter(Boolean);
   const sources = el('ul', null, 'source-list');
@@ -66,7 +100,7 @@ function summaryCard(result, days, openReport) {
     el('p', 'Default branch ' + (report.branch ?? 'Unavailable'), 'small'),
     el('p', 'Commit collection ' + (report.coverage.commits ? 'complete' : 'incomplete') +
       ' · Release collection ' + (report.coverage.releases ? 'complete' : 'incomplete'), 'small'),
-    stats, detail, button
+    stats, release.evidence, detail, button
   );
   return card;
 }
