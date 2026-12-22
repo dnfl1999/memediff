@@ -96,10 +96,18 @@ export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
   const weeks = observations.filter(last => last?.week);
   if (!weeks.length) return null;
   const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations);
+  let stale = 0;
+  let ageUnknown = 0;
+  for (const observation of weeks) {
+    if (!(utcMillis(observation.observedAt) <= now)) ageUnknown++;
+    else if (isStaleWatchlistObservation(observation, now)) stale++;
+  }
+  const recent = weeks.length - stale - ageUnknown;
   const lines = [
     'MemeDiff saved Watchlist weekly summary',
     WATCHLIST_WEEKLY_SCOPE,
     `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity`,
+    `Saved weekly observations: ${recent} within the last 7 days · ${stale} older than 7 days · ${ageUnknown} with unknown age`,
     `Projects without saved weeks omitted: ${missing}`
   ];
   for (const observation of weeks) {

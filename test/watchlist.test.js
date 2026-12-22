@@ -313,3 +313,40 @@ test('mixed case clone URLs keep the watchlist and its previous observation read
   })));
   assert.equal(local.getItem(WATCHLIST_KEY), original);
 });
+
+test('weekly export counts freshness only for included weeks at the seven-day boundary', () => {
+  const local = storage();
+  const now = first + 7 * DAY;
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+  const add = (name, end, options) => {
+    const project = `fixture/${name}`;
+    addWatchedRepo(local, project, { ...report(end, options), repo: project });
+  };
+  add('legacy', first - DAY);
+  const entries = readWatchlist(local);
+  delete entries[0].last.week;
+  local.setItem(WATCHLIST_KEY, JSON.stringify(entries));
+  addWatchedRepo(local, 'fixture/unobserved');
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+
+  add('boundary', first);
+  add('older', first - 1, { complete: false });
+  add('recent', now - DAY, { commits: [now - DAY] });
+  add('future', now + 1);
+  const before = local.getItem(WATCHLIST_KEY);
+  const content = exportWatchlistWeeklySummary(local, now);
+  const header = content.split('\n\n')[0];
+  assert.ok(header.includes('Saved weekly observations: 2 within the last 7 days · 1 older than 7 days · 1 with unknown age'));
+  assert.ok(header.includes('Projects without saved weeks omitted: 2'));
+  assert.ok(header.includes('1 with observed activity · 2 with confirmed zero activity · 1 with unknown activity'));
+  assert.doesNotMatch(content, /fixture\/(legacy|unobserved)/);
+  assert.equal(content.match(/Observation within the last 7 days\./g).length, 2);
+  assert.equal(content.match(/Observation older than 7 days\./g).length, 1);
+  assert.equal(content.match(/Observation age unknown\./g).length, 1);
+
+  const later = exportWatchlistWeeklySummary(local, now + 1);
+  assert.ok(later.split('\n\n')[0].includes('Saved weekly observations: 2 within the last 7 days · 2 older than 7 days · 0 with unknown age'));
+  assert.equal(later.match(/Observation older than 7 days\./g).length, 2);
+  assert.doesNotMatch(later, /Observation age unknown\./);
+  assert.equal(local.getItem(WATCHLIST_KEY), before);
+});
