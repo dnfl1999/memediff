@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DAY, summarize } from '../src/core.js';
-import { addWatchedRepo, exportWatchlist, exportWatchlistWeeklySummary, importWatchlist, MAX_WATCHLIST,
+import { addWatchedRepo, exportWatchlist, exportWatchlistWeeklySummary, importWatchlist, MAX_WATCHLIST, savedObservationKey,
   readWatchlist, recordWatchedObservation, removeWatchedRepo, savedWatchlistObservation, summarizeSavedWeeks, WATCHLIST_KEY } from '../src/watchlist.js';
 
 const repo = 'fixture/project';
@@ -247,6 +247,21 @@ test('an interrupted comparison preserves saved coverage and can save a first pa
   assert.equal(last.commits, 1);
   assert.equal(last.releases, null);
   assert.equal(last.releasesComplete, false);
+});
+
+test('retention notices require a valid matching observation including the saved week', () => {
+  const local = storage();
+  addWatchedRepo(local, repo, report(first));
+  const original = local.getItem(WATCHLIST_KEY);
+  const [entry] = readWatchlist(local);
+  const key = savedObservationKey(entry);
+  assert.ok(key);
+  assert.equal(savedObservationKey(JSON.parse(original)[0]), key);
+  for (const invalid of [undefined, { repo, last: null }, { repo, last: { observedAt: iso(first) } },
+    { repo: 'fixture/other', last: entry.last }]) assert.equal(savedObservationKey(invalid), null);
+  entry.last.week.commits = 1;
+  assert.notEqual(savedObservationKey(entry), key);
+  assert.equal(local.getItem(WATCHLIST_KEY), original);
 });
 
 test('backup files contain names only, merge duplicates and preserve existing observations', () => {

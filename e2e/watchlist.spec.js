@@ -472,10 +472,12 @@ test('watchlist keeps its last observation when analysis fails', async ({ page, 
   await expect(watch.getByRole('status')).toContainText('Analysis did not complete');
   await expect(watch.getByRole('heading', { name: `${repo} Analysis failed`, exact: true })).toBeVisible();
   await expect(watch).toContainText('Showing the last saved observation.');
+  await expect(watch.locator('.watchlist-retained time')).toHaveAttribute('datetime', JSON.parse(before)[0].last.observedAt);
   await expect(watch).toContainText('Observation within the last 7 days');
   await expect(watch.getByRole('button', { name: 'Download weekly summary' })).toBeEnabled();
   await watch.getByRole('button', { name: `Analyze ${other}`, exact: true }).click();
   await expect(watch.getByRole('heading', { name: `${other} Analysis failed`, exact: true })).toBeVisible();
+  await expect(watch.locator('.watchlist-retained')).toHaveCount(1);
   await expect(watch.getByRole('heading', { name: `${repo} Analysis failed`, exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'))).toBe(before);
   await expect(watch).toContainText('Last analyzed');
@@ -532,6 +534,11 @@ test('a partial analysis after reloading keeps the last saved week', async ({ pa
     await expect(page.locator('#report')).toBeVisible();
     await expect(watch).toContainText('30-day observation · 3 commits · 2 public releases');
     expect(await saved()).toBe(baseline);
+    const notice = watch.locator('.watchlist-retained');
+    await expect(notice).toContainText('Partial refresh');
+    await expect(notice.locator('time')).toHaveAttribute('datetime', JSON.parse(baseline)[0].last.observedAt);
+    await expect(notice).toContainText('UTC');
+    await expect(notice).toContainText('weekly summary');
   }
 });
 
@@ -544,4 +551,107 @@ test('watchlist identifies a partially collected first observation', async ({ pa
   await expect(watch.getByRole('heading', { name: `${repo} Partial observation`, exact: true })).toBeVisible();
   await expect(watch.getByRole('status')).toHaveText(`Partial results for ${repo}.`);
   await expect(watch).toContainText('30-day observation · Unknown commits · 2 public releases');
+  await expect(watch.locator('.watchlist-retained')).toHaveCount(0);
+});
+
+test('a partial refresh keeps the saved zero week and Watch selection until the next complete result', async ({ page, diagnostics }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  diagnostics.expectedStatuses = [500];
+  const api = await mockGitHub(page, { empty: true, now: base });
+  await page.clock.setFixedTime(base);
+  await page.goto('./');
+  const watch = await add(page);
+  const status = watch.getByRole('status');
+  const notice = watch.locator('.watchlist-retained');
+  const again = watch.getByRole('button', { name: 'Analyze again ' + repo });
+  const stored = () => page.evaluate(() => [localStorage.getItem('memediff:watchlist:v1'), localStorage.getItem('memediff:watch-selection:v1')]);
+  const download = async () => {
+    const event = page.waitForEvent('download');
+    await watch.getByRole('button', { name: 'Download weekly summary' }).click();
+    const file = await event;
+    return readFile(await file.path(), 'utf8');
+  };
+  await expect(watch).toContainText('Not analyzed yet');
+  await watch.locator('#watch input[type=checkbox]').first().check();
+  expect(api.requests).toEqual([]);
+  await watch.getByRole('button', { name: 'Analyze ' + repo, exact: true }).click();
+  await expect(status).toContainText('Analysis complete');
+  const before = await stored();
+  expect(JSON.parse(before[1])).toEqual([repo]);
+  const week = await download();
+  expect(week).toContain('1 with confirmed zero activity');
+  await page.clock.setFixedTime(base + 1000);
+  api.empty = false;
+  api.commitError = 500;
+  await again.click();
+  await expect(notice).toContainText('Partial refresh');
+  await expect(notice).toContainText('Nov 30, 2026, 03:05:00 UTC');
+  await expect(watch).toContainText('Saved 7-day observation · 0 commits · 0 public releases');
+  expect(await download()).toBe(week);
+  expect(await stored()).toEqual(before);
+  expect(api.requests).toHaveLength(6);
+  api.commitError = null;
+  await page.clock.setFixedTime(base + 2000);
+  await again.click();
+  await expect(status).toContainText('Analysis complete');
+  await expect(notice).toHaveCount(0);
+  await expect(watch).toContainText('Last analyzed Nov 30, 2026, 03:05:02 UTC');
+  expect((await stored())[1]).toBe(before[1]);
+  expect(api.requests).toHaveLength(9);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('cancel and timeout retain only the unchanged observation, including when another tab updates it', async ({ page }) => {
+  const api = await mockGitHub(page, { now: base });
+  await page.clock.setFixedTime(base);
+  await page.goto('./');
+  const watch = await add(page);
+  const again = watch.getByRole('button', { name: 'Analyze again ' + repo });
+  await watch.getByRole('button', { name: 'Analyze ' + repo, exact: true }).click();
+  await expect(again).toBeEnabled();
+  const storageKey = 'memediff:watchlist:v1';
+  const saved = await page.evaluate(key => localStorage.getItem(key), storageKey);
+  const notice = watch.locator('.watchlist-retained');
+  await page.evaluate(() => {
+    const original = window.fetch;
+    const later = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms === 45000) window.expireAnalysis = fn;
+      return later(fn, ms, ...args);
+    };
+    window.attempts = 0;
+    window.fetch = (url, options) => {
+      if (!String(url).startsWith('https://api.github.com/')) return original(url, options);
+      window.attempts++;
+      return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true }));
+    };
+  });
+  await again.click();
+  await page.locator('#cancel').click();
+  await expect(watch.getByRole('status')).toHaveText('Analysis canceled for ' + repo + '.');
+  await expect(notice).toContainText('Refresh canceled');
+  await expect(notice.locator('time')).toHaveAttribute('datetime', new Date(base).toISOString());
+  await again.click();
+  await page.evaluate(() => window.expireAnalysis());
+  await expect(notice).toContainText('Refresh timed out');
+  await expect(page.locator('#status')).toContainText('timed out after 45 seconds');
+  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBe(saved);
+  await again.click();
+  const other = await page.context().newPage();
+  try {
+    await other.goto('./');
+    await other.evaluate(key => {
+      const entries = JSON.parse(localStorage.getItem(key));
+      entries[0].last.commits = 42;
+      localStorage.setItem(key, JSON.stringify(entries));
+    }, storageKey);
+    await expect(watch).toContainText('30-day observation · 42 commits');
+    await page.locator('#cancel').click();
+    await expect(again).toBeEnabled();
+    await expect(notice).toHaveCount(0);
+    expect(await page.evaluate(() => window.attempts)).toBe(3);
+    expect(api.requests).toHaveLength(3);
+  } finally {
+    await other.close();
+  }
 });

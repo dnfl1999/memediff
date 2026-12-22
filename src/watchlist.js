@@ -151,6 +151,12 @@ export function readWatchlist(storage) {
   return entries;
 }
 
+// A timestamp alone cannot distinguish two tabs writing different results in the same millisecond.
+export function savedObservationKey(entry) {
+  const last = savedWatchlistObservation(entry?.last);
+  return last && last.repo === entry.repo ? JSON.stringify(entry.last) : null;
+}
+
 function save(storage, entries) {
   storage.setItem(WATCHLIST_KEY, JSON.stringify(entries));
 }

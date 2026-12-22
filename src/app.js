@@ -358,6 +358,8 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
   }
   const request = new AbortController();
   controller = request;
+  const finishRefresh = trackDirect ? recordWatchlist.beginRefresh?.(repo) : null;
+  let interruption = 'failed';
   blockPeriodExports(true);
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; request.abort(); }, 45000);
@@ -378,6 +380,8 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
     const interrupted = pause && !(snapshot.coverage.commits && snapshot.coverage.releases);
     const preserveReport = hasActivityObservation(report) && (!observed || interrupted || collectionError);
     const success = observed && !preserveReport;
+    const partial = observed && (!snapshot.coverage.commits || !snapshot.coverage.releases);
+    interruption = partial ? 'partial' : success ? null : 'failed';
     if (preserveReport) {
       setQueryState(pause?.reason === 'rate-limit' ? 'limited' : 'failed',
         pause?.message ?? collectionError ?? 'GitHub repository found. Commit and release collections could not be confirmed.', true);
@@ -392,7 +396,7 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
     }
     if (trackDirect) {
       recordAnalysis(success ? 'analysis_success' : 'analysis_failure', 'github');
-      if (success) await recordWatchlist(repo, snapshot, { preserveOnIncomplete: true });
+      if (success && await recordWatchlist(repo, snapshot, { preserveOnIncomplete: true })) interruption = null;
     }
     return success;
   }
@@ -401,7 +405,9 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
     if (trackDirect && (!request.signal.aborted || timedOut)) recordAnalysis('analysis_failure', 'github');
     if (!report) $('empty').hidden = false;
     const state = request.signal.aborted && !timedOut ? 'canceled' : pause?.reason === 'rate-limit' ? 'limited' : 'failed';
-    setQueryState(state, request.signal.aborted ? 'The query was canceled or exceeded the 45-second timeout.' : error.message, true);
+    interruption = timedOut ? 'timeout' : state === 'canceled' ? 'canceled' : 'failed';
+    setQueryState(state, timedOut ? 'The query timed out after 45 seconds.' :
+      request.signal.aborted ? 'The query was canceled.' : error.message, true);
     return false;
   }
   finally {
@@ -411,6 +417,7 @@ export async function analyzeRepository(repoInput, tokenInput = '', { trackDirec
       blockPeriodExports(false);
       lockAnalysis(externalLock);
       $('cancel').hidden = true;
+      finishRefresh?.(interruption);
     }
   }
 }

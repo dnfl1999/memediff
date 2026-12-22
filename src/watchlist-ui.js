@@ -39,6 +39,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
   const backupFile = root.querySelector('#watchlist-file');
   let analyzingRepo = null;
   const failedRepos = new Set();
+  const retained = new Map();
   let copyingWeekly = false;
   let weeklyCopyRevision = 0;
   const manualWeeklyCopyMessage = 'Clipboard unavailable. Copy the selected weekly summary manually.';
@@ -174,8 +175,15 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     if (label) name.append(' ', el('span', label, 'watchlist-analysis-status'));
     item.append(name);
     if (last) {
-      if (failedRepos.has(repo) && repo !== analyzingRepo) {
-        item.append(el('p', 'Showing the last saved observation.', 'small'));
+      const attempt = retained.get(repo);
+      if (attempt && attempt.key !== watchlist.savedObservationKey?.({ repo, last: stored })) retained.delete(repo);
+      else if (attempt && repo !== analyzingRepo) {
+        const reason = { partial: 'Partial refresh', timeout: 'Refresh timed out', canceled: 'Refresh canceled', failed: 'Refresh failed' };
+        const note = el('p', reason[attempt.reason] + '. Showing the last saved observation. ', 'small watchlist-retained');
+        const time = el('time', formatDate(last.observedAt));
+        time.dateTime = last.observedAt;
+        note.append(last.week ? 'The weekly summary still uses the observation from ' : 'Observed at ', time, '.');
+        item.append(note);
       }
       const weeklyRelease = watchlistWeeklyRelease?.(last);
       item.append(el('p', `Last analyzed ${formatDate(last.observedAt)} · ${last.branch || 'No default branch'}`, 'small'));
@@ -229,10 +237,16 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
       try {
         const result = await analyze(repo);
         if (result === null) say('Wait for the current analysis or cancel it before proceeding.', true);
-        else if (!result && wasAnalysisCanceled?.()) say(`Analysis canceled for ${repo}.`);
-        else if (!result) {
+        else if (!result && wasAnalysisCanceled?.()) {
+          failedRepos.delete(repo);
+          say(`Analysis canceled for ${repo}.`);
+        } else if (retained.get(repo)?.reason === 'partial') {
+          failedRepos.delete(repo);
+          say(`Partial results for ${repo}.`);
+        } else if (!result) {
           failedRepos.add(repo);
-          say(`Analysis did not complete for ${repo}. Check the status by the GitHub input.`, true);
+          const message = retained.get(repo)?.reason === 'timeout' ? 'Analysis timed out' : 'Analysis did not complete';
+          say(`${message} for ${repo}. Check the status by the GitHub input.`, true);
         } else if (!status.classList.contains('error')) {
           failedRepos.delete(repo);
           const current = currentReport();
@@ -259,6 +273,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
       try {
         await update(() => removeWatchedRepo(localStorage, repo));
         failedRepos.delete(repo);
+        retained.delete(repo);
         render();
         say(`Removed ${repo}.`);
         input.focus();
@@ -428,15 +443,36 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     }
   });
 
-  return async (requestedRepo, report, options) => {
+  async function record(requestedRepo, report, options) {
     try {
       if (await update(() => recordWatchedObservation(localStorage, requestedRepo, report, options))) {
         failedRepos.delete(requestedRepo);
         failedRepos.delete(report.repo);
+        retained.delete(requestedRepo);
+        retained.delete(report.repo);
         render();
+        return true;
       }
     } catch (error) {
       say(error instanceof DOMException ? 'Could not save the last observation to the watchlist.' : error.message, true);
     }
+    return false;
+  }
+
+  // Keep notices in this tab only. A skipped write alone does not prove preservation.
+  record.beginRefresh = repo => {
+    function currentKey() {
+      try {
+        return watchlist.savedObservationKey?.(readWatchlist(localStorage).find(entry => entry.repo === repo));
+      } catch { return null; }
+    }
+    retained.delete(repo);
+    const key = currentKey();
+    if (!key) return;
+    return reason => {
+      if (reason && currentKey() === key) retained.set(repo, { key, reason });
+      if (reason && repo !== analyzingRepo) render();
+    };
   };
+  return record;
 }
