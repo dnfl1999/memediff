@@ -68,14 +68,19 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     }
   }
 
+  function clearManualCopy() {
+    if (!weeklyCopyText) return;
+    weeklyCopyFallback.hidden = true;
+    weeklyCopyText.value = '';
+    if (status.textContent === manualWeeklyCopyMessage) say('');
+  }
+
   function updateWeeklyActions(hasWeeks) {
     if (weeklyDownload) weeklyDownload.disabled = !hasWeeks;
     if (weeklyCopy && weeklyCopyText) {
       weeklyCopyRevision++;
       weeklyCopy.disabled = !hasWeeks;
-      weeklyCopyFallback.hidden = true;
-      weeklyCopyText.value = '';
-      if (status.textContent === manualWeeklyCopyMessage) say('');
+      clearManualCopy();
     }
   }
 
@@ -96,10 +101,36 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     staleCountNote.data = staleCount ? ` Saved observations older than 7 days: ${staleCount}.` : '';
   }
 
-  function weeklyText() {
+  function weeklyText(action) {
     const now = Date.now();
     refreshAges(now);
-    return exportWatchlistWeeklySummary(localStorage, now);
+    let summary;
+    try {
+      summary = exportWatchlistWeeklySummary(localStorage, now);
+    } catch {
+      clearManualCopy();
+      say('Could not read the weekly summary in this browser.', true);
+      return;
+    }
+    if (!summary) {
+      render();
+      say(`No saved weekly observations to ${action}.`, true);
+      return;
+    }
+    if (weeklyCopyText && !weeklyCopyFallback.hidden && weeklyCopyText.value !== summary) {
+      const { value, selectionStart, selectionEnd, selectionDirection } = weeklyCopyText;
+      // Keep selections in an unchanged suffix aligned when the age label changes length.
+      const position = index => summary.endsWith(value.slice(index)) ? index + summary.length - value.length : index;
+      weeklyCopyText.value = summary;
+      weeklyCopyText.setSelectionRange(position(selectionStart), position(selectionEnd), selectionDirection);
+    }
+    return summary;
+  }
+
+  function refreshOnReturn() {
+    if (!root.open) return;
+    if (!weeklyCopyText || weeklyCopyFallback.hidden) return refreshAges();
+    weeklyText('copy');
   }
 
   function render(pickRepo) {
@@ -242,9 +273,9 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
 
   root.addEventListener('toggle', render);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refreshAges();
+    if (!document.hidden) refreshOnReturn();
   });
-  window.addEventListener('pageshow', () => refreshAges());
+  window.addEventListener('pageshow', refreshOnReturn);
   function openFromHash() {
     if (['#watchlist', '#watch'].includes(window.location.hash)) root.open = true;
   }
@@ -331,29 +362,21 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     weeklyCopy.hidden = false;
     weeklyCopy.addEventListener('click', async () => {
       if (copyingWeekly) return;
-      let summary;
-      try {
-        summary = weeklyText();
-      } catch {
-        say('Could not read the weekly summary in this browser.', true);
-        return;
-      }
-      if (!summary) {
-        render();
-        say('No saved weekly observations to copy.', true);
-        return;
-      }
+      const summary = weeklyText('copy');
+      if (!summary) return;
 
       const revision = ++weeklyCopyRevision;
       copyingWeekly = true;
-      weeklyCopyFallback.hidden = true;
-      weeklyCopyText.value = '';
+      clearManualCopy();
       try {
         await navigator.clipboard.writeText(summary);
         if (revision === weeklyCopyRevision && root.open) say('Weekly summary copied.');
       } catch {
         if (revision !== weeklyCopyRevision || !root.open) return;
-        weeklyCopyText.value = summary;
+        // Clipboard permission can stay pending while the tab is in the background.
+        const current = weeklyText('copy');
+        if (!current) return;
+        weeklyCopyText.value = current;
         weeklyCopyFallback.hidden = false;
         weeklyCopyText.focus();
         weeklyCopyText.select();
@@ -366,12 +389,8 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
 
   function downloadWeek() {
     try {
-      const summary = weeklyText();
-      if (!summary) {
-        render();
-        say('No saved weekly observations to download.', true);
-        return;
-      }
+      const summary = weeklyText('download');
+      if (!summary) return;
       const blob = new Blob([summary], { type: 'text/plain;charset=utf-8' });
       downloadBlob(blob, 'memediff-watchlist-weekly.txt', { trackReport: false });
       say('Weekly summary download requested.');

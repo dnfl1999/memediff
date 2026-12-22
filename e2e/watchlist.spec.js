@@ -284,6 +284,79 @@ test('watchlist shows stale and incomplete observations without fetching', async
   expect(api.requests).toEqual([]);
 });
 
+test('manual weekly copy stays current across the seven-day boundary without another clipboard write', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await page.clock.setFixedTime(base);
+  await page.addInitScript(({ repo, base, day }) => {
+    localStorage.setItem('memediff:watchlist:v1', JSON.stringify([{ repo, last: {
+      repo, branch: 'main', observedAt: new Date(base - 7 * day).toISOString(),
+      commits: 0, releases: 0, commitsComplete: true, releasesComplete: true,
+      week: { since: new Date(base - 14 * day).toISOString(), commits: 0, releases: 0 }
+    } }]));
+    window.clipboardWrites = 0;
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async writeText() { window.clipboardWrites++; throw new DOMException('Denied', 'NotAllowedError'); }
+    } });
+  }, { repo, base, day });
+  await page.goto('./#watchlist');
+  const watch = page.locator('#watchlist');
+  const copy = watch.getByRole('button', { name: 'Copy weekly summary' });
+  const text = watch.locator('#watchlist-weekly-text');
+  const stored = () => page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'));
+  const before = await stored();
+  await copy.click();
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue(/Observation within the last 7 days\./);
+
+  await page.clock.setFixedTime(base + 1);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(watch).toContainText('Saved observations older than 7 days: 1.');
+  await expect(text).toHaveValue(/Observation older than 7 days\./);
+  await expect(text).toBeFocused();
+  const stale = await text.inputValue();
+  expect(await text.evaluate(field => [field.selectionStart, field.selectionEnd])).toEqual([0, stale.length]);
+  const requested = page.waitForEvent('download');
+  await watch.getByRole('button', { name: 'Download weekly summary' }).click();
+  const download = await requested;
+  expect(await readFile(await download.path(), 'utf8')).toBe(stale);
+
+  await text.evaluate(field => {
+    const start = field.value.indexOf('Daily commit rate');
+    field.setSelectionRange(start, start + 'Daily commit rate'.length);
+  });
+  await copy.focus();
+  await page.clock.setFixedTime(base);
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await expect(text).toHaveValue(/Observation within the last 7 days\./);
+  await expect(copy).toBeFocused();
+  expect(await text.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd))).toBe('Daily commit rate');
+  expect(await page.evaluate(() => window.clipboardWrites)).toBe(1);
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => new Promise((resolve, reject) => {
+      window.clipboardWrites++;
+      window.denyCopy = () => reject(new DOMException('Denied', 'NotAllowedError'));
+    });
+  });
+  await copy.click();
+  await expect(text).toBeHidden();
+  await page.clock.setFixedTime(base + 1);
+  await page.evaluate(() => window.denyCopy());
+  await expect(text).toHaveValue(stale);
+  await expect(text).toBeFocused();
+  expect(await page.evaluate(() => window.clipboardWrites)).toBe(2);
+  expect(await stored()).toBe(before);
+  await page.evaluate(() => {
+    const key = 'memediff:watchlist:v1';
+    localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  await expect(text).toBeHidden();
+  await expect(text).toHaveValue('');
+  expect(api.requests).toEqual([]);
+});
+
 test('tabs serialize concurrent changes to the same watchlist', async ({ page }) => {
   const second = await page.context().newPage();
   await Promise.all([page.goto('./'), second.goto('./')]);
