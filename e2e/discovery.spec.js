@@ -60,6 +60,30 @@ test('project documentation suggestions name the source without querying GitHub'
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('pasting a documented repository into name search offers a local handoff without requests', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await open(page);
+  const input = page.getByLabel('GitHub project name');
+  const suggestions = page.locator('#documented-repositories');
+  await input.fill('ANZA-XYZ/agave');
+  await expect(suggestions.getByRole('button')).toHaveText(['Use anza-xyz/agave', '+ Watch']);
+  for (const value of ['other/agave', 'https://github.com/anza-xyz/agave/tree/main']) {
+    await input.fill(value);
+    await expect(suggestions).toBeHidden();
+  }
+  await input.fill('https://github.com/Anza-XYZ/Agave.GIT');
+  await expect(suggestions.getByRole('link', { name: 'Project documentation' }))
+    .toHaveAttribute('href', 'https://docs.anza.xyz/cli/install#download-prebuilt-binaries');
+  await expect(suggestions.getByRole('button')).toHaveText(['Use anza-xyz/agave', '+ Watch']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(api.requests).toEqual([]);
+  await suggestions.getByRole('button', { name: 'Use anza-xyz/agave' }).click();
+  await expect(page.locator('#repo')).toHaveValue('anza-xyz/agave');
+  await expect(page.locator('#repo')).toBeFocused();
+  expect(api.requests).toEqual([]);
+});
+
 test('changing a query or choosing a documented project discards late GitHub results', async ({ page }) => {
   await open(page);
   // Simulate a response already in flight even after cancellation.

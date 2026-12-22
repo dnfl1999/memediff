@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { searchRepositories, createForksIndex, lookupMint } from '../src/discovery.js';
+import { documentedRepositories } from '../src/project-repositories.js';
 const ca='DPcyk5GUWkjtZV6PXzrxsAyAUKGZ4pkUsHb9cFnBfork';
 const time='2026-11-11T08:00:00Z';
 const response=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers});
@@ -27,4 +28,20 @@ test('Forks index requires exact mint and explicit repo, rejects ambiguity and g
  assert.equal(createForksIndex({ok:true,tokens:[entry,{...entry,repo:'different/repo'}]},{ok:true,tokens:[]},time).entries.length,0);
  assert.throws(()=>createForksIndex({ok:false},{},time),/Invalid/);
  assert.throws(()=>lookupMint(ca,{}),/unavailable/);assert.throws(()=>lookupMint('',index),/Enter a Solana/);
+});
+
+test('documented suggestions match the exact repository identity and preserve aliases', () => {
+  const matches = query => documentedRepositories(query).map(project => project.repo);
+  for (const query of [' ANZA-XYZ/Agave ', 'https://github.com/Anza-XYZ/AGAVE/', 'anza-xyz/agave.GiT']) {
+    assert.deepEqual(matches(query), ['anza-xyz/agave']);
+  }
+  assert.deepEqual(matches('https://github.com/offchainlabs/NITRO.git'), ['OffchainLabs/nitro']);
+  assert.deepEqual(matches(' Solana '), ['anza-xyz/agave', 'anza-xyz/kit']);
+  assert.deepEqual(matches('  Anza   Agave '), ['anza-xyz/agave']);
+  for (const query of ['SOL', 'other/agave', 'anza-xyz/agave-fork', 'anza-xyz/agave.git.git',
+    'http://github.com/anza-xyz/agave', 'https://example.org/anza-xyz/agave',
+    'https://github.com/anza-xyz/agave/tree/main', 'https://github.com/anza-xyz/agave?q=1',
+    'https://github.com/anza-xyz/other/../agave', 'https://github.com/anza-xyz/agave#readme']) {
+    assert.deepEqual(matches(query), [], query);
+  }
 });

@@ -1,3 +1,5 @@
+import { parseRepo } from './core.js';
+
 const repositories = [
   {
     name: 'Bitcoin Core',
@@ -115,6 +117,13 @@ const repositories = [
 ];
 
 export function documentedRepositories(query) {
+  if (query.includes('/')) {
+    // Never fall back to a project name when the owner or URL is ambiguous.
+    let repo;
+    try { repo = parseRepo(query); }
+    catch { return []; }
+    return repositories.filter(project => project.repo.toLowerCase() === repo);
+  }
   const name = query.trim().toLowerCase().replace(/\s+/g, ' ');
   return repositories.filter(project => project.aliases.includes(name));
 }
