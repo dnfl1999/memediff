@@ -98,7 +98,9 @@ export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
   const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations);
   let stale = 0;
   let ageUnknown = 0;
+  let partial = 0;
   for (const observation of weeks) {
+    if (!observation.commitsComplete || !observation.releasesComplete) partial++;
     if (!(utcMillis(observation.observedAt) <= now)) ageUnknown++;
     else if (isStaleWatchlistObservation(observation, now)) stale++;
   }
@@ -108,6 +110,7 @@ export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
     WATCHLIST_WEEKLY_SCOPE,
     `${active} with observed activity · ${quiet} with confirmed zero activity · ${unknown} with unknown activity`,
     `Saved weekly observations: ${recent} within the last 7 days · ${stale} older than 7 days · ${ageUnknown} with unknown age`,
+    `Projects with incomplete commit or release collection: ${partial}`,
     `Projects without saved weeks omitted: ${missing}`
   ];
   for (const observation of weeks) {

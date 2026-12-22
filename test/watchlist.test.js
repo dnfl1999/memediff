@@ -350,3 +350,48 @@ test('weekly export counts freshness only for included weeks at the seven-day bo
   assert.doesNotMatch(later, /Observation age unknown\./);
   assert.equal(local.getItem(WATCHLIST_KEY), before);
 });
+
+test('weekly export counts each partially collected project once among included weeks', () => {
+  const local = storage();
+  const now = first + 7 * DAY;
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+  const entry = (name, end, commits, releases, commitsComplete, releasesComplete) => {
+    const project = `fixture/${name}`;
+    return { repo: project, last: {
+      repo: project, branch: 'main', observedAt: iso(end),
+      commits, releases, commitsComplete, releasesComplete,
+      week: { since: iso(end - 7 * DAY), commits, releases }
+    } };
+  };
+  const legacy = entry('legacy', first, 1, null, false, false);
+  delete legacy.last.week;
+  const entries = [legacy, { repo: 'fixture/unobserved', last: null }];
+  local.setItem(WATCHLIST_KEY, JSON.stringify(entries));
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+
+  entries.push(entry('quiet', first, 0, 0, true, true));
+  local.setItem(WATCHLIST_KEY, JSON.stringify(entries));
+  const completeHeader = exportWatchlistWeeklySummary(local, now).split('\n\n')[0];
+  assert.match(completeHeader, /^Projects with incomplete commit or release collection: 0$/m);
+
+  entries.push(
+    entry('active', first + DAY, 2, 0, true, true),
+    entry('partial-commits', first - 1, 1, 0, false, true),
+    entry('partial-releases', first + 2 * DAY, 0, null, true, false),
+    entry('partial-both', first + 3 * DAY, 3, 1, false, false)
+  );
+  entries.at(-1).last.unrelated = 'excluded-fixture-field';
+  const before = JSON.stringify(entries);
+  local.setItem(WATCHLIST_KEY, before);
+  const content = exportWatchlistWeeklySummary(local, now);
+  const header = content.split('\n\n')[0];
+  assert.match(header, /^Projects with incomplete commit or release collection: 3$/m);
+  assert.ok(header.includes('3 with observed activity · 1 with confirmed zero activity · 1 with unknown activity'));
+  assert.ok(header.includes('Projects without saved weeks omitted: 2'));
+  assert.ok(header.includes('4 within the last 7 days · 1 older than 7 days · 0 with unknown age'));
+  assert.ok(content.includes('Commits: 1 observed (incomplete)\nPublic releases: 0 (complete)'));
+  assert.ok(content.includes('Commits: 0 (complete)\nPublic releases: Unknown (incomplete)'));
+  assert.ok(content.includes('Commits: 3 observed (incomplete)\nPublic releases: 1 observed (incomplete)'));
+  assert.doesNotMatch(content, /fixture\/(legacy|unobserved)|excluded-fixture-field/);
+  assert.equal(local.getItem(WATCHLIST_KEY), before);
+});
