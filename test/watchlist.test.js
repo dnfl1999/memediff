@@ -494,3 +494,31 @@ test('weekly export treats observations from a different repository as missing w
   assert.equal(exportWatchlistWeeklySummary(local, now + DAY), null);
   assert.equal(local.getItem(WATCHLIST_KEY), onlyMismatch);
 });
+
+test('refreshes ignore mismatched saved observations for identity, recency and change comparisons', () => {
+  const local = storage();
+  const watched = 'fixture/watched';
+  addWatchedRepo(local, repo, { ...report(first, { commits: [first] }), repositoryId: 13 });
+  const [entry] = readWatchlist(local);
+  const mixed = JSON.stringify([{ repo: watched, last: entry.last }]);
+  local.setItem(WATCHLIST_KEY, mixed);
+
+  const unrelated = { ...report(first + DAY), repositoryId: 13 };
+  assert.equal(recordWatchedObservation(local, repo, unrelated), false);
+  assert.equal(local.getItem(WATCHLIST_KEY), mixed);
+  assert.equal(exportWatchlistWeeklySummary(local, first + DAY), null);
+
+  const current = { ...report(first - DAY), repo: watched, repositoryId: 14 };
+  assert.equal(recordWatchedObservation(local, watched, current), true);
+  const [updated] = readWatchlist(local);
+  assert.equal(updated.repo, watched);
+  assert.equal(updated.last.repo, watched);
+  assert.equal(updated.last.repositoryId, 14);
+  assert.equal(updated.last.observedAt, current.fetchedAt);
+  assert.equal(updated.last.change, null);
+  assert.equal(updated.last.week.rateDelta, null);
+  const content = exportWatchlistWeeklySummary(local, first);
+  assert.ok(content.includes(`${watched} · main`));
+  assert.ok(content.includes('Commits: 0 (complete)'));
+  assert.doesNotMatch(content, /fixture\/project|Since previous observation|Daily rate change/);
+});

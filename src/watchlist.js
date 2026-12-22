@@ -267,7 +267,10 @@ export function removeWatchedRepo(storage, repo) {
 export function recordWatchedObservation(storage, requestedRepo, report, { preserveOnIncomplete = false } = {}) {
   const entries = readWatchlist(storage);
   const identity = validId(report.repositoryId) ? report.repositoryId : null;
-  const related = entries.map(entry => ({ entry, last: savedWatchlistObservation(entry.last) }))
+  const related = entries.map(entry => ({
+    entry,
+    last: entry.last?.repo === entry.repo ? savedWatchlistObservation(entry.last) : null
+  }))
     .filter(({ entry, last }) => entry.repo === requestedRepo || entry.repo === report.repo ||
       (identity !== null && last?.repositoryId === identity) || (last?.repositoryId === null && last.repo === report.repo));
   if (!related.length) return false;
