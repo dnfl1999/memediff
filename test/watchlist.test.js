@@ -447,3 +447,50 @@ test('weekly exports attach release details only to matching evidence within eac
   assert.equal(exportWatchlistWeeklySummary(local, now + DAY).includes(`Observed release: ${snapshot.releases[0].url}`), true);
   assert.equal(local.getItem(WATCHLIST_KEY), before);
 });
+
+test('weekly export treats observations from a different repository as missing without changing storage', () => {
+  const local = storage();
+  const now = first + 7 * DAY;
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+
+  const end = first - DAY;
+  const snapshot = report(end, { commits: [end], releases: [end], complete: false });
+  snapshot.releases[0].name = 'Unrelated candidate';
+  snapshot.releases[0].prerelease = true;
+  addWatchedRepo(local, repo, snapshot);
+  const [entry] = readWatchlist(local);
+  const mismatched = { repo: 'fixture/watched', last: entry.last };
+  assert.equal(savedObservationKey(mismatched), null);
+  assert.ok(savedWatchlistObservation(mismatched.last).week.commit);
+  assert.equal(savedWatchlistObservation(mismatched.last).week.release, snapshot.releases[0].url);
+  const onlyMismatch = JSON.stringify([mismatched]);
+  local.setItem(WATCHLIST_KEY, onlyMismatch);
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+  assert.equal(local.getItem(WATCHLIST_KEY), onlyMismatch);
+
+  const quiet = 'fixture/quiet';
+  const legacy = { repo: quiet, last: {
+    repo: quiet, branch: 'main', observedAt: iso(first),
+    commits: 0, releases: 0, commitsComplete: true, releasesComplete: true,
+    week: { since: iso(first - 7 * DAY), commits: 0, releases: 0 }
+  } };
+  const mixed = JSON.stringify([mismatched, legacy]);
+  local.setItem(WATCHLIST_KEY, mixed);
+  const content = exportWatchlistWeeklySummary(local, now);
+  assert.ok(content.includes('0 with observed activity · 1 with confirmed zero activity · 0 with unknown activity'));
+  assert.ok(content.includes('Saved weekly observations: 1 within the last 7 days · 0 older than 7 days · 0 with unknown age'));
+  assert.match(content, /^Projects with incomplete commit or release collection: 0$/m);
+  assert.match(content, /^Projects without saved weeks omitted: 1$/m);
+  assert.ok(content.includes(`${quiet} · main`));
+  assert.ok(content.includes(`UTC window: ${iso(first - 7 * DAY)} through ${iso(first)}`));
+  assert.ok(content.includes('Commits: 0 (complete)\nPublic releases: 0 (complete)'));
+  assert.doesNotMatch(content, /fixture\/(watched|project)|Unrelated candidate|Observed commit:|Observed release:|Latest observed/);
+  assert.ok(!content.includes(snapshot.commits[0].sha));
+  assert.ok(!content.includes(snapshot.releases[0].url));
+  assert.ok(!content.includes(iso(end)));
+  assert.equal(local.getItem(WATCHLIST_KEY), mixed);
+
+  local.setItem(WATCHLIST_KEY, onlyMismatch);
+  assert.equal(exportWatchlistWeeklySummary(local, now + DAY), null);
+  assert.equal(local.getItem(WATCHLIST_KEY), onlyMismatch);
+});

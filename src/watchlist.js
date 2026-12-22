@@ -94,7 +94,8 @@ function coveredCount(count, complete) {
 
 export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
   const entries = readWatchlist(storage);
-  const observations = entries.map(({ last }) => savedWatchlistObservation(last));
+  const observations = entries.map(({ repo, last }) =>
+    last?.repo === repo ? savedWatchlistObservation(last) : null);
   const weeks = observations.filter(last => last?.week);
   if (!weeks.length) return null;
   const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations);
