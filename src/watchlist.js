@@ -83,7 +83,9 @@ export function watchlistObservationFreshness(observation, now) {
 export function watchlistWeeklyRelease(observation) {
   const { week, latestRelease } = observation;
   if (!week?.release) return null;
-  return latestRelease && utcMillis(latestRelease.date) >= utcMillis(week.since) ? latestRelease : { url: week.release };
+  const date = utcMillis(latestRelease?.date);
+  return latestRelease?.url === week.release && date >= utcMillis(week.since) && date <= utcMillis(observation.observedAt)
+    ? latestRelease : { url: week.release };
 }
 
 function coveredCount(count, complete) {

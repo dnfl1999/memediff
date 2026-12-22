@@ -395,3 +395,55 @@ test('weekly export counts each partially collected project once among included 
   assert.doesNotMatch(content, /fixture\/(legacy|unobserved)|excluded-fixture-field/);
   assert.equal(local.getItem(WATCHLIST_KEY), before);
 });
+
+test('weekly exports attach release details only to matching evidence within each saved UTC window', () => {
+  const local = storage();
+  const now = first + 7 * DAY;
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+
+  const snapshot = report(first, { releases: [first - 2 * DAY, first - DAY] });
+  snapshot.releases[1].name = 'Different candidate';
+  snapshot.releases[1].prerelease = true;
+  addWatchedRepo(local, repo, snapshot);
+  const entries = readWatchlist(local);
+  const { last } = entries[0];
+  assert.equal(last.week.release, snapshot.releases[0].url);
+  assert.equal(last.latestRelease.url, snapshot.releases[1].url);
+
+  const addRelease = (name, end, date) => {
+    const project = `fixture/${name}`;
+    const url = `https://github.com/${project}/releases/tag/v1`;
+    const saved = {
+      repo: project, branch: 'main', observedAt: iso(end),
+      commits: 0, releases: 1, commitsComplete: true, releasesComplete: true,
+      week: { since: iso(end - 7 * DAY), commits: 0, releases: 1, release: url }
+    };
+    if (date !== null) saved.latestRelease = {
+      date: iso(date), name: `${name} candidate`, url, prerelease: true, unrelated: 'excluded-release-field'
+    };
+    entries.push({ repo: project, last: saved });
+    return url;
+  };
+  const matching = addRelease('matching', first + DAY, first - 6 * DAY);
+  const legacy = addRelease('legacy', first - DAY, null);
+  const outside = addRelease('outside', first, first - 7 * DAY - 1);
+  const future = addRelease('future', first, first + 1);
+  const atEnd = addRelease('boundary', first, first);
+  const before = JSON.stringify(entries);
+  local.setItem(WATCHLIST_KEY, before);
+
+  const content = exportWatchlistWeeklySummary(local, now);
+  const evidence = content.split('\n').filter(line => /^(Observed release:|Latest observed )/.test(line));
+  assert.deepEqual(evidence, [
+    `Observed release: ${snapshot.releases[0].url}`,
+    `Latest observed prerelease: matching candidate · ${iso(first - 6 * DAY)} · ${matching}`,
+    `Observed release: ${legacy}`,
+    `Observed release: ${outside}`,
+    `Observed release: ${future}`,
+    `Latest observed prerelease: boundary candidate · ${iso(first)} · ${atEnd}`
+  ]);
+  assert.ok(!content.includes(snapshot.releases[1].url));
+  assert.doesNotMatch(content, /Different candidate|outside candidate|future candidate|excluded-release-field/);
+  assert.equal(exportWatchlistWeeklySummary(local, now + DAY).includes(`Observed release: ${snapshot.releases[0].url}`), true);
+  assert.equal(local.getItem(WATCHLIST_KEY), before);
+});
