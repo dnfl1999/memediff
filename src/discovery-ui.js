@@ -18,7 +18,12 @@ searchName.addEventListener('input', () => {
   message('');
 });
 repositorySearch.addEventListener('toggle', () => {
-  if (repositorySearch.open) searchName.focus();
+  if (repositorySearch.open) {
+    searchName.focus();
+  } else if (activeSearch) {
+    cancelSearch();
+    message('');
+  }
 });
 function select(repo,token){
   if($('analyze').disabled){message('Wait for the current analysis or cancel it before selecting another repository.',true);return;}

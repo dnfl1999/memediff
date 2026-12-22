@@ -230,3 +230,75 @@ test('selecting the same repository without its optional CA leaves the CA report
   await expect(page.locator('#token-note')).toContainText(ca);
   expect(api.requests).toHaveLength(3);
 });
+
+test('closing name search cancels pending work and preserves completed results on reopen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await page.goto('./');
+  await page.evaluate(() => {
+    window.pendingSearches = [];
+    const original = window.fetch;
+    window.fetch = async (url, options) => {
+      if (!String(url).startsWith('https://api.github.com/search/')) return original(url, options);
+      // Release the shared GitHub queue at the headers. Delay only the body so
+      // the canceled search can finish parsing after the next search completes.
+      const response = new Response();
+      const query = new URL(url).searchParams.get('q').split(' ')[0];
+      response.json = () => new Promise(resolve => window.pendingSearches.push({
+        signal: options.signal, query,
+        finish: () => resolve({ items: [{ full_name: 'fixture/' + query, private: false }] })
+      }));
+      return response;
+    };
+  });
+  const summary = page.locator('#repository-search > summary');
+  const query = page.getByLabel('GitHub project name');
+  const submit = page.locator('#search-submit');
+  const status = page.locator('#discovery-status');
+  const results = page.locator('#discovery-results');
+  await summary.press('Enter');
+  await expect(query).toBeFocused();
+  await query.fill('previous');
+  await query.press('Enter');
+  const queries = () => page.evaluate(() => window.pendingSearches.map(search => search.query));
+  await expect.poll(queries).toEqual(['previous']);
+  await expect(submit).toBeDisabled();
+  await expect(status).toContainText('Searching public GitHub repository names');
+  await summary.press('Enter');
+  await expect(query).toBeHidden();
+  await expect(submit).toBeEnabled();
+  expect(await page.evaluate(() => window.pendingSearches[0].signal.aborted)).toBe(true);
+  await expect(status).toBeEmpty();
+  await summary.press('Enter');
+  await expect(query).toBeFocused();
+  await expect(query).toHaveValue('previous');
+  await expect(submit).toBeEnabled();
+  await expect(results).toBeEmpty();
+  expect(await queries()).toEqual(['previous']);
+  await query.fill('current');
+  await query.press('Enter');
+  await expect.poll(queries).toEqual(['previous', 'current']);
+  await expect(submit).toBeDisabled();
+  await page.evaluate(() => window.pendingSearches[1].finish());
+  await expect(results).toContainText('fixture/current');
+  await expect(status).toContainText('Choose a repository below');
+  await expect(submit).toBeEnabled();
+  await page.evaluate(async () => {
+    window.pendingSearches[0].finish();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await expect(results.locator('li')).toHaveCount(1);
+  await expect(results).toContainText('fixture/current');
+  await expect(results).not.toContainText('fixture/previous');
+  await expect(status).toContainText('Choose a repository below');
+  await summary.press('Enter');
+  await expect(query).toBeHidden();
+  await summary.press('Enter');
+  await expect(query).toBeFocused();
+  await expect(query).toHaveValue('current');
+  await expect(results).toContainText('fixture/current');
+  await expect(status).toContainText('Choose a repository below');
+  await expect(submit).toBeEnabled();
+  expect(await queries()).toEqual(['previous', 'current']);
+  expect(api.requests).toEqual([]);
+});
