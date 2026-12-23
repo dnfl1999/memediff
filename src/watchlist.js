@@ -134,7 +134,9 @@ export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
     if (week.rateDelta !== null) {
       lines.push(`Daily rate change from the saved week ending ${change.previousAt}: ${dailyRateLabel(week.rateDelta, true)}`);
     }
-    if (week.commit) lines.push(`Observed commit: ${week.commit}`);
+    if (week.commit && !(commitsComplete && week.commits === 0)) {
+      lines.push(`Observed commit: ${week.commit}`);
+    }
     const release = watchlistWeeklyRelease(observation);
     if (release?.date) {
       const name = release.name.replace(/\s+/g, ' ') || 'Untitled release';

@@ -565,3 +565,50 @@ test('weekly export suppresses release evidence only for confirmed zero-release 
   assert.ok(!exportWatchlistWeeklySummary(local, now + DAY).includes(zero.last.week.release));
   assert.equal(local.getItem(WATCHLIST_KEY), before);
 });
+
+test('weekly export suppresses commit evidence only for confirmed zero-commit weeks', () => {
+  const local = storage();
+  const now = first + 7 * DAY;
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+
+  const entry = (name, end, commits, commitsComplete, digit) => {
+    const project = `fixture/${name}`;
+    return { repo: project, last: {
+      repo: project, branch: 'main', observedAt: iso(end),
+      commits: 3, releases: 0, commitsComplete, releasesComplete: true,
+      week: { since: iso(end - 7 * DAY), commits, releases: 0, commitSha: digit.repeat(40) }
+    } };
+  };
+  const zero = entry('zero', first, 0, true, 'a');
+  const positive = entry('positive', first + DAY, 2, true, 'b');
+  const partial = entry('partial', first - DAY, 1, false, 'c');
+  const unknown = entry('unknown', first + 2 * DAY, 0, false, 'd');
+  const missing = entry('missing-count', first + 3 * DAY, null, false, 'e');
+  zero.last.week.unrelated = 'excluded-commit-field';
+  const entries = [zero, positive, partial, unknown, missing];
+  const before = JSON.stringify(entries);
+  local.setItem(WATCHLIST_KEY, before);
+
+  const content = exportWatchlistWeeklySummary(local, now);
+  const [, zeroText, positiveText, partialText, unknownText, missingText] = content.split('\n\n');
+  assert.ok(zeroText.includes(`${zero.repo} · main`));
+  assert.ok(zeroText.includes('Commits: 0 (complete)'));
+  assert.doesNotMatch(zeroText, /Observed commit:|\/commit\//);
+  assert.ok(!content.includes(zero.last.week.commitSha));
+  assert.doesNotMatch(content, /excluded-commit-field/);
+  for (const [saved, section, count] of [
+    [positive, positiveText, '2 (complete)'],
+    [partial, partialText, '1 observed (incomplete)'],
+    [unknown, unknownText, 'Unknown (incomplete)'],
+    [missing, missingText, 'Unknown (incomplete)']
+  ]) {
+    assert.ok(section.includes(`${saved.repo} · main`));
+    assert.ok(section.includes(`UTC window: ${saved.last.week.since} through ${saved.last.observedAt}`));
+    assert.ok(section.includes(`Commits: ${count}`));
+    assert.ok(section.includes(`Observed commit: https://github.com/${saved.repo}/commit/${saved.last.week.commitSha}`));
+  }
+  const later = exportWatchlistWeeklySummary(local, now + DAY);
+  assert.ok(!later.includes(zero.last.week.commitSha));
+  assert.equal(later.match(/^Observed commit:/gm).length, 4);
+  assert.equal(local.getItem(WATCHLIST_KEY), before);
+});
