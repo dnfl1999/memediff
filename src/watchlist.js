@@ -82,7 +82,7 @@ export function watchlistObservationFreshness(observation, now) {
 
 export function watchlistWeeklyRelease(observation) {
   const { week, latestRelease } = observation;
-  if (!week?.release) return null;
+  if (!week?.release || (observation.releasesComplete && week.releases === 0)) return null;
   const date = utcMillis(latestRelease?.date);
   return latestRelease?.url === week.release && date >= utcMillis(week.since) && date <= utcMillis(observation.observedAt)
     ? latestRelease : { url: week.release };

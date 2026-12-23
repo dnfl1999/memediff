@@ -522,3 +522,46 @@ test('refreshes ignore mismatched saved observations for identity, recency and c
   assert.ok(content.includes('Commits: 0 (complete)'));
   assert.doesNotMatch(content, /fixture\/project|Since previous observation|Daily rate change/);
 });
+
+test('weekly export suppresses release evidence only for confirmed zero-release weeks', () => {
+  const local = storage();
+  const now = first + 7 * DAY;
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+
+  const entry = (name, end, releases, releasesComplete, details) => {
+    const project = `fixture/${name}`;
+    const url = `https://github.com/${project}/releases/tag/v1`;
+    const last = {
+      repo: project, branch: 'main', observedAt: iso(end),
+      commits: 0, releases: 1, commitsComplete: true, releasesComplete,
+      week: { since: iso(end - 7 * DAY), commits: 0, releases, release: url }
+    };
+    if (details) last.latestRelease = {
+      date: iso(end), name: `${name} candidate`, url, prerelease: true,
+      unrelated: 'excluded-release-detail'
+    };
+    return { repo: project, last };
+  };
+  const zero = entry('zero', first, 0, true, true);
+  const zeroLegacy = entry('zero-legacy', first - DAY, 0, true, false);
+  const positive = entry('positive', first + DAY, 1, true, true);
+  const legacy = entry('legacy', first, 1, true, false);
+  const partial = entry('partial', first + 2 * DAY, 0, false, false);
+  const before = JSON.stringify([zero, zeroLegacy, positive, legacy, partial]);
+  local.setItem(WATCHLIST_KEY, before);
+
+  const content = exportWatchlistWeeklySummary(local, now);
+  const [, zeroText, zeroLegacyText, positiveText, legacyText, partialText] = content.split('\n\n');
+  for (const section of [zeroText, zeroLegacyText]) {
+    assert.ok(section.includes('Public releases: 0 (complete)'));
+    assert.doesNotMatch(section, /Latest observed |Observed release:|candidate|\/releases\/tag\//);
+  }
+  assert.ok(positiveText.includes('Public releases: 1 (complete)'));
+  assert.ok(positiveText.includes(`Latest observed prerelease: positive candidate · ${iso(first + DAY)} · ${positive.last.week.release}`));
+  assert.ok(legacyText.includes(`Observed release: ${legacy.last.week.release}`));
+  assert.ok(partialText.includes('Public releases: Unknown (incomplete)'));
+  assert.ok(partialText.includes(`Observed release: ${partial.last.week.release}`));
+  assert.doesNotMatch(content, /excluded-release-detail/);
+  assert.ok(!exportWatchlistWeeklySummary(local, now + DAY).includes(zero.last.week.release));
+  assert.equal(local.getItem(WATCHLIST_KEY), before);
+});
