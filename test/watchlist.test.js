@@ -612,3 +612,55 @@ test('weekly export suppresses commit evidence only for confirmed zero-commit we
   assert.equal(later.match(/^Observed commit:/gm).length, 4);
   assert.equal(local.getItem(WATCHLIST_KEY), before);
 });
+
+test('weekly exports treat clipped legacy changes as incomplete without altering saved weeks', () => {
+  const local = storage();
+  const now = first + 7 * DAY;
+  assert.equal(exportWatchlistWeeklySummary(local, now), null);
+
+  const entry = (project, end, commits, releases, clipped) => ({
+    repo: project, last: {
+      repo: project, branch: 'main', observedAt: iso(end),
+      commits, releases, commitsComplete: true, releasesComplete: true,
+      week: { since: iso(end - 7 * DAY), commits, releases },
+      change: {
+        previousAt: iso(end - (clipped ? 31 : 7) * DAY), clipped,
+        commits, releases, commitsComplete: true, releasesComplete: true
+      }
+    }
+  });
+  const zero = entry(repo, first, 0, 0, true);
+  const positive = entry('fixture/positive', first + DAY, 3, 2, true);
+  const complete = entry('fixture/complete', first + 2 * DAY, 0, 1, false);
+  const changed = entry('fixture/changed', first - DAY, 0, 0, false);
+  changed.last.change = { previousAt: iso(first - 8 * DAY), differentSource: true };
+  zero.last.change.unrelated = 'excluded-change-field';
+  const before = JSON.stringify([zero, positive, complete, changed]);
+  local.setItem(WATCHLIST_KEY, before);
+
+  const content = exportWatchlistWeeklySummary(local, now);
+  const [header, zeroText, positiveText, completeText, changedText] = content.split('\n\n');
+  assert.ok(header.includes('2 with observed activity · 2 with confirmed zero activity · 0 with unknown activity'));
+  assert.match(header, /^Projects with incomplete commit or release collection: 0$/m);
+  assert.ok(zeroText.includes('Commits: 0 (complete)\nPublic releases: 0 (complete)'));
+  assert.ok(zeroText.includes(`Since previous observation at ${zero.last.change.previousAt}: Unknown (incomplete) commits · Unknown (incomplete) public releases`));
+  assert.ok(positiveText.includes('Commits: 3 (complete)\nPublic releases: 2 (complete)'));
+  assert.ok(positiveText.includes(`Since previous observation at ${positive.last.change.previousAt}: 3 observed (incomplete) commits · 2 observed (incomplete) public releases`));
+  for (const section of [zeroText, positiveText]) {
+    assert.ok(section.includes('Earlier dates are outside the current collection.'));
+    assert.doesNotMatch(section, /^Since previous observation .*\(complete\)/m);
+  }
+  assert.ok(completeText.includes(`Since previous observation at ${complete.last.change.previousAt}: 0 (complete) commits · 1 (complete) public releases`));
+  assert.ok(changedText.includes(`Change since ${changed.last.change.previousAt}: Unknown (default branch or repository changed)`));
+  assert.doesNotMatch(changedText, /Since previous observation/);
+  assert.doesNotMatch(completeText + changedText, /Earlier dates are outside the current collection/);
+  assert.doesNotMatch(content, /excluded-change-field/);
+  assert.equal(local.getItem(WATCHLIST_KEY), before);
+
+  const interrupted = report(now, { commits: [now], complete: false });
+  assert.equal(recordWatchedObservation(local, repo, interrupted, { preserveOnIncomplete: true }), false);
+  assert.equal(exportWatchlistWeeklySummary(local, now), content);
+  const later = exportWatchlistWeeklySummary(local, now + DAY);
+  assert.equal(later.split('\n\n')[1].includes('Unknown (incomplete) commits · Unknown (incomplete) public releases'), true);
+  assert.equal(local.getItem(WATCHLIST_KEY), before);
+});
