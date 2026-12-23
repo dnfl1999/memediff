@@ -664,3 +664,39 @@ test('weekly exports treat clipped legacy changes as incomplete without altering
   assert.equal(later.split('\n\n')[1].includes('Unknown (incomplete) commits · Unknown (incomplete) public releases'), true);
   assert.equal(local.getItem(WATCHLIST_KEY), before);
 });
+
+test('weekly exports detect changes beyond 30 days even when saved clipping flags are false', () => {
+  const local = storage();
+  const entry = (project, elapsed, commits, releases) => ({
+    repo: project, last: {
+      repo: project, branch: 'main', observedAt: iso(first),
+      commits, releases, commitsComplete: true, releasesComplete: true,
+      week: { since: iso(first - 7 * DAY), commits, releases },
+      change: {
+        previousAt: iso(first - elapsed), clipped: false,
+        commits, releases, commitsComplete: true, releasesComplete: true
+      }
+    }
+  });
+  const boundary = entry(repo, 30 * DAY, 0, 0);
+  const older = entry('fixture/older', 30 * DAY + 1, 0, 0);
+  const positive = entry('fixture/positive', 31 * DAY, 2, 1);
+  const before = JSON.stringify([boundary, older, positive]);
+  local.setItem(WATCHLIST_KEY, before);
+
+  for (const now of [first, first + 8 * DAY]) {
+    const content = exportWatchlistWeeklySummary(local, now);
+    const [header, boundaryText, olderText, positiveText] = content.split('\n\n');
+    assert.ok(olderText.includes(`Since previous observation at ${older.last.change.previousAt}: Unknown (incomplete) commits · Unknown (incomplete) public releases`));
+    assert.ok(positiveText.includes(`Since previous observation at ${positive.last.change.previousAt}: 2 observed (incomplete) commits · 1 observed (incomplete) public releases`));
+    assert.ok(boundaryText.includes(`Since previous observation at ${boundary.last.change.previousAt}: 0 (complete) commits · 0 (complete) public releases`));
+    assert.doesNotMatch(boundaryText, /Earlier dates are outside the current collection/);
+    for (const section of [olderText, positiveText]) {
+      assert.ok(section.includes('Earlier dates are outside the current collection.'));
+    }
+    assert.ok(olderText.includes('Commits: 0 (complete)\nPublic releases: 0 (complete)'));
+    assert.ok(header.includes('1 with observed activity · 2 with confirmed zero activity · 0 with unknown activity'));
+    assert.match(header, /^Projects with incomplete commit or release collection: 0$/m);
+    assert.equal(local.getItem(WATCHLIST_KEY), before);
+  }
+});

@@ -148,10 +148,11 @@ export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
     if (change?.differentSource) {
       lines.push(`Change since ${change.previousAt}: Unknown (default branch or repository changed)`);
     } else if (change) {
+      const clipped = change.clipped || utcMillis(change.previousAt) < utcMillis(observedAt) - 30 * DAY;
       lines.push(
-        `Since previous observation at ${change.previousAt}: ${coveredCount(change.commits, !change.clipped && change.commitsComplete)} commits · ${coveredCount(change.releases, !change.clipped && change.releasesComplete)} public releases`
+        `Since previous observation at ${change.previousAt}: ${coveredCount(change.commits, !clipped && change.commitsComplete)} commits · ${coveredCount(change.releases, !clipped && change.releasesComplete)} public releases`
       );
-      if (change.clipped) lines.push('Earlier dates are outside the current collection.');
+      if (clipped) lines.push('Earlier dates are outside the current collection.');
     }
   }
   return lines.join('\n') + '\n';
