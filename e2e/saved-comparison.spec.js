@@ -125,3 +125,32 @@ test('preserves a live report and baseline through partial, invalid and canceled
   expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(storage);
   expect(requests).toEqual([]);
 });
+
+test('explains how to open a saved files export without opening it automatically', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  await mockGitHub(page);
+  await page.goto('./');
+  await openSavedReports(page);
+  const storage = await page.evaluate(() => JSON.stringify(localStorage));
+  const requests = [];
+  page.on('request', request => requests.push(request.url()));
+  await page.context().setOffline(true);
+  const name = 'v24-public-saved-files-comparison.json';
+  const contents = readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url));
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open Saved Comparison', exact: true }).press('Enter');
+  await (await chooser).setFiles(upload(contents, name));
+  const status = page.locator('#saved-comparison-status');
+  await expect(status).toBeVisible();
+  await expect(status).toContainText('Open Saved Files Comparison');
+  await expect(status).toContainText('original version 1 Period Comparison JSON');
+  await expect(page.locator('#saved-comparison-results')).toBeEmpty();
+  await expect(page.locator('#saved-files-viewer')).toBeHidden();
+  await expect(page.locator('#saved-files-viewer-content')).toBeEmpty();
+  expect(await status.evaluate(node => node.scrollWidth <= node.clientWidth + 1 &&
+    document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('#saved-comparison-file').setInputFiles(upload());
+  await expect(status).toHaveText('Saved comparison opened.');
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(storage);
+});

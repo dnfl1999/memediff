@@ -133,3 +133,14 @@ test('rejects untrusted commit, release, author and API URLs', () => {
     const f = partialComparison(); edit(f); assert.throws(() => parse(f), error);
   }
 });
+
+test('rejects the public saved files export and names the correct viewer', async () => {
+  const name = 'v24-public-saved-files-comparison.json';
+  const contents = readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
+  await assert.rejects(readSavedComparison(new File([contents], name)), error => {
+    assert.match(error.message, /Saved Files Comparison export/);
+    assert.match(error.message, /Open Saved Files Comparison/);
+    assert.match(error.message, /original version 1 Period Comparison JSON/);
+    return true;
+  });
+});

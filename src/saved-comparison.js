@@ -140,7 +140,7 @@ function union(first, second, max) {
 
 function validateSavedComparison(file) {
   if (object(file) && file.schema === 1) fail('Choose a Period Comparison JSON. Snapshot files open in Import Previous Report.');
-  if (file?.format === savedFilesExportFormat) fail('This file is a Saved Files Comparison export. Choose an original version 1 Period Comparison JSON.');
+  if (file?.format === savedFilesExportFormat) fail('This file is a Saved Files Comparison export. Use Open Saved Files Comparison to open it. Choose an original version 1 Period Comparison JSON here.');
   if (!object(file) || file.format !== periodExportFormat) fail('Choose a MemeDiff Period Comparison JSON.');
   if (file.version !== 1) fail('Unsupported Period Comparison version. Choose a version 1 JSON.');
   if (!exact(file, ['format', 'version', 'repository', 'userSuppliedTokenCA', 'source', 'observedAtUtc', 'collection',

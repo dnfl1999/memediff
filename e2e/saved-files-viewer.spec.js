@@ -184,3 +184,29 @@ test('keeps report and other panels isolated through replacement, canceled reads
   await expect(page.getByRole('button', { name: '7 days', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await isolation();
 });
+
+test('reopens the rejected saved files export through the suggested button with the keyboard', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  await mockGitHub(page);
+  await page.goto('./');
+  await openSavedReports(page);
+  const isolation = await trackIsolation(page);
+  await page.context().setOffline(true);
+  await page.locator('#saved-comparison-file').setInputFiles(historical);
+  await expect(page.locator('#saved-comparison-status')).toContainText('Open Saved Files Comparison');
+  await expect(viewer(page)).toBeHidden();
+  await expect(open(page)).toBeVisible();
+  expect(await open(page).evaluate(button => button.scrollWidth <= button.clientWidth + 1 &&
+    button.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  await open(page).press('Enter');
+  const panel = viewer(page);
+  await expect(panel.getByRole('heading', { name: 'Saved Files Comparison Viewer' })).toBeFocused();
+  await expect(page.locator('#saved-files-viewer-content')).toBeEmpty();
+  const chooser = page.waitForEvent('filechooser');
+  await panel.getByRole('button', { name: 'Choose comparison JSON' }).press('Enter');
+  await (await chooser).setFiles(historical);
+  await expect(status(page)).toHaveText('Saved files comparison opened.');
+  await expect(panel.getByRole('heading', { name: 'Recorded observation comparison' })).toBeFocused();
+  await expect(evidence(panel)).toContainText('Both 45 · File 1 only 0 · File 2 only 0');
+  await isolation();
+});
