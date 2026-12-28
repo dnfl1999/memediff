@@ -75,6 +75,7 @@ async function collect(repoInput, tokenInput, { fetcher = fetch, now = Date.now(
     let data;
     try { data = await r.json(); }
     catch { throw new Error('GitHub returned an unreadable response.'); }
+    if (signal?.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.');
     return { data, next: /rel="next"/.test(r.headers.get('link') || '') };
   }
   let cache = null;

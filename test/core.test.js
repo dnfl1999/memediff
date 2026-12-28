@@ -231,3 +231,26 @@ test('empty repository 409 after a collected commit page preserves observations 
   assert.match(r.methodology, /Collected 1 commit page\. The last collected commit page included a next-page link/);
   assert.match(r.methodology, /Collected 1 release page\. The last collected release page had no observed next-page link/);
 });
+
+test('cancellation while reading the final release response rejects the report without further requests', async () => {
+  const controller = new AbortController();
+  const requests = [];
+  const fetcher = async input => {
+    const path = new URL(input).pathname;
+    requests.push(path);
+    if (path === '/repos/a/b') return response(info);
+    if (path === '/repos/a/b/commits') return response([commit]);
+    const releases = response([]);
+    releases.json = async () => {
+      controller.abort();
+      return [];
+    };
+    return releases;
+  };
+  await assert.rejects(
+    fetchReport('a/b', '', { now, signal: controller.signal, fetcher }),
+    { message: 'The query was canceled or exceeded the 45-second timeout.' }
+  );
+  assert.equal(controller.signal.aborted, true);
+  assert.deepEqual(requests, ['/repos/a/b', '/repos/a/b/commits', '/repos/a/b/releases']);
+});
