@@ -204,3 +204,30 @@ test('clone suffix normalization is case insensitive and stable when parsed agai
   assert.equal(parseRepo('owner/name.git-tools'), 'owner/name.git-tools');
   assert.throws(() => parseRepo('https://github.com/Owner/.GIT'));
 });
+
+test('empty repository 409 after a collected commit page preserves observations and marks coverage incomplete', async () => {
+  const requests = [];
+  const r = await fetchReport('a/b', '', { now, fetcher: async input => {
+    const url = new URL(input);
+    const page = url.searchParams.get('page');
+    requests.push([url.pathname, page]);
+    if (url.pathname === '/repos/a/b') return response(info);
+    if (url.pathname === '/repos/a/b/releases') return response([]);
+    if (page === '1') return response([commit], 200, { link: '</next>; rel="next"' });
+    return response({ message: 'Git Repository is empty.' }, 409);
+  } });
+  assert.deepEqual(requests, [
+    ['/repos/a/b', null],
+    ['/repos/a/b/commits', '1'],
+    ['/repos/a/b/commits', '2'],
+    ['/repos/a/b/releases', '1']
+  ]);
+  assert.deepEqual(r.commits.map(row => row.sha), [commit.sha]);
+  assert.equal(r.metrics[30].commits, 1);
+  assert.equal(r.coverage.commits, false);
+  assert.equal(r.coverage.releases, true);
+  assert.deepEqual(r.releases, []);
+  assert.ok(r.warnings.some(warning => warning.includes('Commit collection is incomplete.')));
+  assert.match(r.methodology, /Collected 1 commit page\. The last collected commit page included a next-page link/);
+  assert.match(r.methodology, /Collected 1 release page\. The last collected release page had no observed next-page link/);
+});

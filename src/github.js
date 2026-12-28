@@ -114,7 +114,7 @@ async function collect(repoInput, tokenInput, { fetcher = fetch, now = Date.now(
       try {
         const params = new URLSearchParams({ ...query, per_page: '100', page: String(page) });
         const r = await request(`${path}?${params}`, allowEmptyRepository);
-        if (r.emptyRepository) return result(true);
+        if (r.emptyRepository) return result(pageCount === 0);
         if (!Array.isArray(r.data)) throw new Error('Unexpected GitHub list response.');
         pageCount++;
         next = r.next;
