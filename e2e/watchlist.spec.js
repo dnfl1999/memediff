@@ -229,6 +229,73 @@ test('a cached Watchlist module keeps analysis and backup available without unsu
   expect(api.requests).toEqual(collected);
 });
 
+test('an unrelated saved observation cannot populate a Watchlist card or block the selected Watch preview', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page, { now: base });
+  await page.clock.setFixedTime(base);
+  const original = JSON.stringify([{ repo, last: {
+    repo: 'fixture/other', repositoryId: 99, branch: 'other', observedAt: new Date(base).toISOString(),
+    commits: 5, releases: 0, commitsComplete: true, releasesComplete: true,
+    week: { since: new Date(base - 7 * day).toISOString(), commits: 5, releases: 0, commitSha: 'a'.repeat(40) }
+  } }]);
+  await page.addInitScript(value => localStorage.setItem('memediff:watchlist:v1', value), original);
+  await page.goto('./#watchlist');
+  const row = page.locator('.watchlist-items li');
+  await expect(row).toContainText('Saved observation unavailable');
+  await expect(row.getByRole('button', { name: 'Analyze ' + repo, exact: true })).toBeEnabled();
+  await expect(row.locator('a')).toHaveCount(1);
+  await expect(page.locator('#watchlist-weekly-summary')).toContainText('1 without a saved week');
+  await expect(page.locator('#watchlist-weekly-download')).toBeDisabled();
+  await expect(page.locator('#watchlist-weekly-copy')).toBeDisabled();
+  await page.locator('#watch-choices').getByRole('checkbox', { name: repo }).check();
+  expect(api.requests).toHaveLength(0);
+  await page.locator('#watch-preview').click();
+  await expect(page.locator('#watch-note')).toHaveText('Summary ready.');
+  await expect(page.locator('#watch-cards')).toContainText(repo);
+  expect(api.requests.map(url => new URL(url).pathname)).toEqual([
+    '/repos/fixture/project', '/repos/fixture/project/commits', '/repos/fixture/project/releases'
+  ]);
+  expect(await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'))).toBe(original);
+});
+
+test('legacy change coverage and zero-week evidence agree with the weekly download', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await page.clock.setFixedTime(base);
+  const original = JSON.stringify([{ repo, last: {
+    repo, branch: 'main', observedAt: new Date(base).toISOString(),
+    commits: 2, releases: 0, commitsComplete: true, releasesComplete: true,
+    change: { previousAt: new Date(base - 30 * day - 1).toISOString(), clipped: false,
+      commits: 2, releases: 0, commitsComplete: true, releasesComplete: true },
+    week: { since: new Date(base - 7 * day).toISOString(), commits: 0, releases: 0,
+      commitSha: 'a'.repeat(40), release: `https://github.com/${repo}/releases/tag/old` }
+  } }, { repo: 'fixture/legacy', last: {
+    repo: 'fixture/legacy', branch: 'main', observedAt: new Date(base - 8 * day).toISOString(),
+    commits: 0, releases: 0, commitsComplete: true, releasesComplete: true
+  } }]);
+  await page.addInitScript(value => localStorage.setItem('memediff:watchlist:v1', value), original);
+  await page.goto('./#watchlist');
+  const rows = page.locator('.watchlist-items li');
+  const row = rows.filter({ hasText: repo });
+  await expect(row).toContainText('Saved 7-day observation · 0 commits · 0 public releases');
+  await expect(row.locator('.watchlist-week-evidence')).toHaveCount(0);
+  await expect(row.locator('.watchlist-change')).toContainText('2 observed commits · Unknown public releases');
+  await expect(row.locator('.watchlist-change')).toContainText('Earlier dates are outside the current collection');
+  await expect(rows.filter({ hasText: 'fixture/legacy' })).toContainText('Observation older than 7 days');
+  const counts = page.locator('#watchlist-weekly-summary');
+  await expect(counts).toContainText('1 without a saved week');
+  await expect(counts).not.toContainText('Saved observations older than 7 days');
+  const requested = page.waitForEvent('download');
+  await page.locator('#watchlist-weekly-download').click();
+  const download = await requested;
+  const summary = await readFile(await download.path(), 'utf8');
+  expect(summary).toContain('2 observed (incomplete) commits · Unknown (incomplete) public releases');
+  expect(summary).toContain('1 within the last 7 days · 0 older than 7 days');
+  expect(summary).not.toMatch(/Observed (commit|release):/);
+  expect(await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'))).toBe(original);
+  expect(api.requests).toHaveLength(0);
+});
+
 test('watchlist shows stale and incomplete observations without fetching', async ({ page }, info) => {
   if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
   const api = await mockGitHub(page);
@@ -354,6 +421,76 @@ test('manual weekly copy stays current across the seven-day boundary without ano
   });
   await expect(text).toBeHidden();
   await expect(text).toHaveValue('');
+  expect(api.requests).toEqual([]);
+});
+
+test('manual copy refreshes two aging weeks without waiting for a tab switch or expanding a selection', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await page.clock.setFixedTime(base);
+  const original = JSON.stringify([repo, 'fixture/second'].map((name, i) => ({
+    repo: name, last: {
+      repo: name, branch: 'main', observedAt: new Date(base - 7 * day - i).toISOString(),
+      commits: i, releases: 0, commitsComplete: !i, releasesComplete: true,
+      week: { since: new Date(base - 14 * day - i).toISOString(), commits: i, releases: 0 }
+    }
+  })));
+  await page.addInitScript(value => {
+    localStorage.setItem('memediff:watchlist:v1', value);
+    Object.defineProperty(navigator, 'clipboard', { value: undefined });
+  }, original);
+  await page.goto('./#watchlist');
+  await page.locator('#watchlist-weekly-copy').click();
+  const field = page.locator('#watchlist-weekly-text');
+  await expect(field).toBeFocused();
+  // Exercise the browser event without reading or writing the system clipboard.
+  const copy = () => field.evaluate(input => {
+    const data = new DataTransfer();
+    const event = new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true });
+    const native = input.dispatchEvent(event);
+    return native ? input.value.slice(input.selectionStart, input.selectionEnd) : data.getData('text/plain');
+  });
+  const boundary = await copy();
+  expect(boundary).toContain('1 within the last 7 days · 1 older than 7 days');
+  await page.clock.setFixedTime(base + 1);
+  const refreshed = await copy();
+  expect(refreshed).toContain('0 within the last 7 days · 2 older than 7 days');
+  expect(refreshed).toContain('Commits: 1 observed (incomplete)');
+  expect(refreshed).toBe(await field.inputValue());
+  await expect(page.locator('#watchlist-weekly-summary')).toContainText('Saved observations older than 7 days: 2.');
+  await field.evaluate(input => {
+    const start = input.value.indexOf('fixture/second');
+    input.setSelectionRange(start, start + 'fixture/second'.length, 'backward');
+  });
+  await page.clock.setFixedTime(base - 1);
+  expect(await copy()).toBe('fixture/second');
+  await expect(field).toHaveValue(/2 within the last 7 days · 0 older than 7 days/);
+  await expect(field).toBeFocused();
+  expect(await field.evaluate(input => input.selectionDirection)).toBe('backward');
+  expect(await page.evaluate(() => localStorage.getItem('memediff:watchlist:v1'))).toBe(original);
+  await field.evaluate(input => {
+    const start = input.value.indexOf('Observation within');
+    input.setSelectionRange(start, input.value.indexOf('\n', start));
+  });
+  await page.clock.setFixedTime(base + 1);
+  expect(await copy()).toBe('');
+  await expect(page.locator('#watchlist-status')).toContainText('Review the selection');
+  expect(await copy()).toBe('Observation older than 7 days.');
+  await expect(page.locator('#watchlist-status')).not.toContainText('Review the selection');
+  await field.evaluate(input => {
+    input.select();
+    const key = 'memediff:watchlist:v1';
+    const entries = JSON.parse(localStorage.getItem(key));
+    entries[1].repo = entries[1].last.repo = 'fixture/replacement';
+    localStorage.setItem(key, JSON.stringify(entries));
+  });
+  expect(await copy()).toBe('');
+  await expect(page.locator('#watchlist-status')).toContainText('Review the selection');
+  await expect(field).toHaveValue(/fixture\/replacement/);
+  await page.evaluate(() => localStorage.removeItem('memediff:watchlist:v1'));
+  expect(await copy()).toBe('');
+  await expect(field).toBeHidden();
+  await expect(field).toHaveValue('');
   expect(api.requests).toEqual([]);
 });
 

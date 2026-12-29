@@ -461,6 +461,8 @@ test('weekly export treats observations from a different repository as missing w
   const [entry] = readWatchlist(local);
   const mismatched = { repo: 'fixture/watched', last: entry.last };
   assert.equal(savedObservationKey(mismatched), null);
+  assert.equal(savedWatchlistObservation(mismatched.last, mismatched.repo), null);
+  assert.equal(savedWatchlistObservation(entry.last, entry.repo).repo, entry.repo);
   assert.ok(savedWatchlistObservation(mismatched.last).week.commit);
   assert.equal(savedWatchlistObservation(mismatched.last).week.release, snapshot.releases[0].url);
   const onlyMismatch = JSON.stringify([mismatched]);
@@ -493,6 +495,29 @@ test('weekly export treats observations from a different repository as missing w
   local.setItem(WATCHLIST_KEY, onlyMismatch);
   assert.equal(exportWatchlistWeeklySummary(local, now + DAY), null);
   assert.equal(local.getItem(WATCHLIST_KEY), onlyMismatch);
+});
+
+test('saved weeks suppress conflicting zero-count links but keep partial evidence and older releases', () => {
+  const url = `https://github.com/${repo}/releases/tag/previous`;
+  const last = {
+    repo, branch: 'main', observedAt: iso(first), commits: 1, releases: 1,
+    commitsComplete: true, releasesComplete: true,
+    week: { since: iso(first - 7 * DAY), commits: 0, releases: 0, commitSha: 'c'.repeat(40), release: url },
+    latestRelease: { name: 'Previous', date: iso(first - 7 * DAY), url }
+  };
+  const before = JSON.stringify(last);
+  const quiet = savedWatchlistObservation(last);
+  assert.equal(quiet.week.commit, null);
+  assert.equal(quiet.week.release, null);
+  assert.equal(quiet.latestRelease, null);
+  const prior = savedWatchlistObservation({ ...last, latestRelease: { ...last.latestRelease, date: iso(first - 7 * DAY - 1) } });
+  assert.equal(prior.latestRelease.url, url);
+  assert.equal(prior.week.release, null);
+  const partial = savedWatchlistObservation({ ...last, commitsComplete: false, releasesComplete: false });
+  assert.equal(partial.week.commit, `https://github.com/${repo}/commit/${last.week.commitSha}`);
+  assert.equal(partial.week.release, url);
+  assert.equal(partial.latestRelease.url, url);
+  assert.equal(JSON.stringify(last), before);
 });
 
 test('refreshes ignore mismatched saved observations for identity, recency and change comparisons', () => {
@@ -681,6 +706,12 @@ test('weekly exports detect changes beyond 30 days even when saved clipping flag
   const boundary = entry(repo, 30 * DAY, 0, 0);
   const older = entry('fixture/older', 30 * DAY + 1, 0, 0);
   const positive = entry('fixture/positive', 31 * DAY, 2, 1);
+  assert.deepEqual(savedWatchlistObservation(boundary.last).change, boundary.last.change);
+  for (const { last } of [older, positive]) {
+    assert.deepEqual(savedWatchlistObservation(last).change, {
+      ...last.change, clipped: true, commitsComplete: false, releasesComplete: false
+    });
+  }
   const before = JSON.stringify([boundary, older, positive]);
   local.setItem(WATCHLIST_KEY, before);
 

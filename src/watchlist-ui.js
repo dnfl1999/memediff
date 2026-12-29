@@ -42,7 +42,9 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
   const retained = new Map();
   let copyingWeekly = false;
   let weeklyCopyRevision = 0;
+  let weeklyTextAt;
   const manualWeeklyCopyMessage = 'Clipboard unavailable. Copy the selected weekly summary manually.';
+  const reviewSelectionMessage = 'Weekly summary updated. Review the selection and copy again.';
   const updateWatch = bindWatch(root.querySelector('#watch'), acquire);
 
   async function update(operation) {
@@ -73,7 +75,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     if (!weeklyCopyText) return;
     weeklyCopyFallback.hidden = true;
     weeklyCopyText.value = '';
-    if (status.textContent === manualWeeklyCopyMessage) say('');
+    if ([manualWeeklyCopyMessage, reviewSelectionMessage].includes(status.textContent)) say('');
   }
 
   function updateWeeklyActions(hasWeeks) {
@@ -90,7 +92,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     let staleCount = 0;
     for (const [last, label] of ageLabels) {
       const stale = isStaleWatchlistObservation?.(last, now);
-      if (stale) staleCount++;
+      if (stale && last.week) staleCount++;
       const limitations = [
         watchlistObservationFreshness?.(last, now) ?? (stale ? 'Observation older than 7 days' : ''),
         last.commitsComplete ? '' : 'Incomplete commit collection',
@@ -120,11 +122,21 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
     }
     if (weeklyCopyText && !weeklyCopyFallback.hidden && weeklyCopyText.value !== summary) {
       const { value, selectionStart, selectionEnd, selectionDirection } = weeklyCopyText;
-      // Keep selections in an unchanged suffix aligned when the age label changes length.
-      const position = index => summary.endsWith(value.slice(index)) ? index + summary.length - value.length : index;
+      // An age label can change length in more than one project at a time.
+      // Match by line so selections between those labels stay on the same project.
+      const lines = summary.split('\n');
+      function position(index) {
+        const prefix = value.slice(0, index).split('\n');
+        const row = prefix.length - 1;
+        if (index === value.length || row >= lines.length) return summary.length;
+        const offset = lines.slice(0, row).reduce((n, line) => n + line.length + 1, 0);
+        const column = value[index] === '\n' ? lines[row].length : Math.min(prefix[row].length, lines[row].length);
+        return offset + column;
+      }
       weeklyCopyText.value = summary;
       weeklyCopyText.setSelectionRange(position(selectionStart), position(selectionEnd), selectionDirection);
     }
+    weeklyTextAt = now;
     return summary;
   }
 
@@ -141,7 +153,7 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
       const entries = readWatchlist(localStorage);
       updateWatch(entries, typeof pickRepo === 'string' ? pickRepo : null);
       const observations = entries.map(({ repo, last: stored, restored }) => ({
-        repo, stored, restored, last: savedWatchlistObservation(stored)
+        repo, stored, restored, last: savedWatchlistObservation(stored, repo)
       }));
       const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations.map(({ last }) => last));
       weeklySummary.hidden = observations.length === 0;
@@ -375,6 +387,29 @@ export function bindWatchlist(root, { currentReport, wasAnalysisCanceled, analyz
 
   if (weeklyCopy && weeklyCopyText) {
     weeklyCopy.hidden = false;
+    weeklyCopyText.addEventListener('copy', event => {
+      if (event.defaultPrevented || !root.open || weeklyCopyFallback.hidden) return;
+      const { value, selectionStart, selectionEnd } = weeklyCopyText;
+      if (selectionStart === selectionEnd) return;
+      if (status.textContent === reviewSelectionMessage) say(manualWeeklyCopyMessage, true);
+      const displayedAt = weeklyTextAt;
+      const current = weeklyText('copy');
+      if (current === value) return;
+      event.preventDefault();
+      if (!current) return;
+      const selected = current.slice(weeklyCopyText.selectionStart, weeklyCopyText.selectionEnd);
+      const all = selectionStart === 0 && selectionEnd === value.length;
+      try {
+        // Never silently copy new project data if storage changed before its event arrived.
+        const safe = all ? exportWatchlistWeeklySummary(localStorage, displayedAt) === value
+          : selected === value.slice(selectionStart, selectionEnd);
+        if (safe && event.clipboardData) {
+          event.clipboardData.setData('text/plain', selected);
+          return;
+        }
+      } catch { /* Keep the updated selection available for a manual retry. */ }
+      say(reviewSelectionMessage, true);
+    });
     weeklyCopy.addEventListener('click', async () => {
       if (copyingWeekly) return;
       const summary = weeklyText('copy');

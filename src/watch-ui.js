@@ -214,7 +214,7 @@ export function bindWatch(root, acquire) {
   });
   return (entries, pickRepo) => {
     if (!entries) return refresh(new Map(), []);
-    const next = new Map(entries.map(({ repo, last }) => [repo, savedWatchlistObservation(last)?.repositoryId]));
+    const next = new Map(entries.map(({ repo, last }) => [repo, savedWatchlistObservation(last, repo)?.repositoryId]));
     const keep = restore(next);
     if (next.has(pickRepo) && !keep.includes(pickRepo) && keep.length < MAX_WATCH && !controller) {
       keep.push(pickRepo);

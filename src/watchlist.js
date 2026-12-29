@@ -33,30 +33,41 @@ function observedRelease(value, repo, start, end) {
   };
 }
 
-export function savedWatchlistObservation(value) {
+function savedChange(change, end) {
+  const previous = utcMillis(change?.previousAt);
+  if (!(previous < end)) return null;
+  if (change.differentSource === true) return change;
+  if (typeof change.clipped !== 'boolean' || !validMeasurements(change)) return null;
+  // A legacy flag may claim full coverage even when the previous observation
+  // predates the retained window. Only the change counts are lower bounds.
+  if (!change.clipped && previous >= end - 30 * DAY) return change;
+  return { ...change, clipped: true, commitsComplete: false, releasesComplete: false };
+}
+
+export function savedWatchlistObservation(value, expectedRepo = value?.repo) {
   const end = utcMillis(value?.observedAt);
-  if (!value || !canonicalName(value.repo) || !Number.isFinite(end) ||
+  if (!value || value.repo !== expectedRepo || !canonicalName(value.repo) || !Number.isFinite(end) ||
       (value.branch !== null && !isGitBranch(value.branch)) || !validMeasurements(value)) return null;
-  const change = value.change;
-  const previousTime = utcMillis(change?.previousAt);
-  const validChange = previousTime < end &&
-    (change.differentSource === true || (typeof change.clipped === 'boolean' && validMeasurements(change)));
+  const change = savedChange(value.change, end);
   const week = value.week;
   const duration = end - utcMillis(week?.since);
   const validWeek = duration > 0 && duration <= 7 * DAY &&
     validCount(week.commits, value.commitsComplete) && validCount(week.releases, value.releasesComplete);
-  const comparableWeek = validWeek && value.commitsComplete && validChange && !change.differentSource;
+  const comparableWeek = validWeek && value.commitsComplete && change && !change.differentSource;
+  const noWeeklyReleases = validWeek && value.releasesComplete && week.releases === 0;
   const weekly = validWeek ? {
     since: week.since,
     commits: week.commits,
     releases: week.releases,
-    commit: commitSource(value.repo, week.commitSha),
-    release: releaseSource(value.repo, week.release),
+    commit: value.commitsComplete && week.commits === 0 ? null : commitSource(value.repo, week.commitSha),
+    release: noWeeklyReleases ? null : releaseSource(value.repo, week.release),
     rateDelta: comparableWeek && Number.isFinite(week.rateDelta) ? week.rateDelta : null
   } : null;
+  const latest = observedRelease(value.latestRelease, value.repo, end - 30 * DAY, end);
+  const noRelease = value.releasesComplete && value.releases === 0;
+  const conflictsWithWeek = noWeeklyReleases && utcMillis(latest?.date) >= utcMillis(week.since);
   return { ...value, repositoryId: validId(value.repositoryId) ? value.repositoryId : null,
-    change: validChange ? change : null, week: weekly,
-    latestRelease: observedRelease(value.latestRelease, value.repo, end - 30 * DAY, end) };
+    change, week: weekly, latestRelease: noRelease || conflictsWithWeek ? null : latest };
 }
 
 export function summarizeSavedWeeks(observations) {
@@ -94,8 +105,7 @@ function coveredCount(count, complete) {
 
 export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
   const entries = readWatchlist(storage);
-  const observations = entries.map(({ repo, last }) =>
-    last?.repo === repo ? savedWatchlistObservation(last) : null);
+  const observations = entries.map(({ repo, last }) => savedWatchlistObservation(last, repo));
   const weeks = observations.filter(last => last?.week);
   if (!weeks.length) return null;
   const { active, quiet, unknown, missing } = summarizeSavedWeeks(observations);
@@ -134,7 +144,7 @@ export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
     if (week.rateDelta !== null) {
       lines.push(`Daily rate change from the saved week ending ${change.previousAt}: ${dailyRateLabel(week.rateDelta, true)}`);
     }
-    if (week.commit && !(commitsComplete && week.commits === 0)) {
+    if (week.commit) {
       lines.push(`Observed commit: ${week.commit}`);
     }
     const release = watchlistWeeklyRelease(observation);
@@ -148,11 +158,10 @@ export function exportWatchlistWeeklySummary(storage, now = Date.now()) {
     if (change?.differentSource) {
       lines.push(`Change since ${change.previousAt}: Unknown (default branch or repository changed)`);
     } else if (change) {
-      const clipped = change.clipped || utcMillis(change.previousAt) < utcMillis(observedAt) - 30 * DAY;
       lines.push(
-        `Since previous observation at ${change.previousAt}: ${coveredCount(change.commits, !clipped && change.commitsComplete)} commits · ${coveredCount(change.releases, !clipped && change.releasesComplete)} public releases`
+        `Since previous observation at ${change.previousAt}: ${coveredCount(change.commits, change.commitsComplete)} commits · ${coveredCount(change.releases, change.releasesComplete)} public releases`
       );
-      if (clipped) lines.push('Earlier dates are outside the current collection.');
+      if (change.clipped) lines.push('Earlier dates are outside the current collection.');
     }
   }
   return lines.join('\n') + '\n';
@@ -272,7 +281,7 @@ export function recordWatchedObservation(storage, requestedRepo, report, { prese
   const identity = validId(report.repositoryId) ? report.repositoryId : null;
   const related = entries.map(entry => ({
     entry,
-    last: entry.last?.repo === entry.repo ? savedWatchlistObservation(entry.last) : null
+    last: savedWatchlistObservation(entry.last, entry.repo)
   }))
     .filter(({ entry, last }) => entry.repo === requestedRepo || entry.repo === report.repo ||
       (identity !== null && last?.repositoryId === identity) || (last?.repositoryId === null && last.repo === report.repo));
