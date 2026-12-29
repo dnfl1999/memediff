@@ -524,3 +524,63 @@ test('a rejected release keeps incomplete and confirmed zero counts distinct acr
   await expect(source).toHaveAttribute('href', tag);
   expect(requests.map(url => url.href)).toEqual(collected);
 });
+
+test('project evidence identifies the latest in-window commit regardless of response order', async ({page}) => {
+  const { panel, requests } = await setup(page);
+  await page.route('https://api.github.com/repos/fixture/alpha/commits?**', route => {
+    requests.push(new URL(route.request().url()));
+    return route.fulfill({ json: [5, 8, 1].map((age, i) => ({
+      sha: 'abc'[i].repeat(40), commit: { committer: { date: date(age) }, message: 'Update' }
+    })) });
+  });
+  await panel.getByLabel('GitHub repository A').fill('fixture/alpha');
+  await panel.getByLabel('GitHub repository B').fill('fixture/beta');
+  await panel.getByRole('button', { name: 'Compare projects' }).click();
+  const alpha = panel.getByRole('article', { name: 'fixture/alpha comparison' });
+  const url = 'https://github.com/fixture/alpha/commit/' + 'c'.repeat(40);
+  for (const days of ['30', '7']) {
+    await panel.getByLabel('Project comparison period').selectOption(days);
+    await alpha.getByText('Original GitHub evidence').click();
+    await expect(alpha.locator('.source-list a').first()).toHaveAttribute('href', url);
+    await expect(alpha.locator('.source-list')).toContainText('Latest observed commit');
+    await expect(alpha.locator('.source-list')).toContainText(date(1));
+    await expect(alpha.locator('.source-list a[href*="/releases/tag/"]')).toHaveAttribute('href', 'https://github.com/fixture/alpha/releases/tag/v1');
+  }
+  expect(requests).toHaveLength(6);
+});
+
+test('a single text report exports the applied project pair and selected week without more requests', async ({ page }) => {
+  const { panel, requests } = await setup(page);
+  const a = panel.getByLabel('GitHub repository A');
+  const b = panel.getByLabel('GitHub repository B');
+  const exportPair = panel.getByRole('button', { name: 'Download comparison (TXT)' });
+  await a.fill('fixture/alpha');
+  await b.fill('fixture/beta');
+  await expect(exportPair).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Compare projects' }).click();
+  await expect(panel.getByRole('status')).toHaveText('Project comparison ready.');
+  await expect(exportPair).toBeVisible();
+  const before = await page.evaluate(() => JSON.stringify(localStorage));
+  for (const days of [30, 7]) {
+    await panel.getByLabel('Project comparison period').selectOption(String(days));
+    const pending = page.waitForEvent('download');
+    await exportPair.click();
+    const file = await pending;
+    expect(file.suggestedFilename()).toBe('memediff-projects-2026-11-30-' + days + 'd.txt');
+    const chunks = [];
+    for await (const chunk of await file.createReadStream()) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString('utf8');
+    expect(text).toContain(date(days) + ' → ' + date(0));
+    for (const repo of ['alpha', 'beta']) {
+      expect(text).toContain('https://github.com/fixture/' + repo + '/commit/' + 'a'.repeat(40));
+      expect(text).toContain('https://github.com/fixture/' + repo + '/releases/tag/v1');
+    }
+    expect(text).toContain('Commits · ' + (days === 7 ? '2' : '3'));
+    expect(text).toContain('Regular release · Observed release');
+    expect(text).toContain(date(3));
+  }
+  await b.fill('fixture/next');
+  await expect(exportPair).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(before);
+  expect(requests).toHaveLength(6);
+});

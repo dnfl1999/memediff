@@ -121,3 +121,35 @@ test('a provider throttle on the first repository blocks the second request', as
   assert.deepEqual(calls, ['fixture/a']);
   assert.match(result.projects[1].error, /rate limit/);
 });
+
+test('comparison commit evidence uses inclusive UTC bounds and refuses a different repository link', async () => {
+  const { latestObservedCommit } = await import('../src/project-comparison.js');
+  const row = offset => ({ sha: 'a'.repeat(40), date: new Date(now + offset).toISOString(),
+    url: 'https://github.com/fixture/a/commit/' + 'a'.repeat(40) });
+  const cutoff = row(-7 * DAY);
+  const report = { repo: 'fixture/a', fetchedAt: row(0).date,
+    commits: Object.freeze([row(-8 * DAY), row(1), cutoff, { ...row(0), date: '2026-11-31T00:00:00Z' }]) };
+  assert.deepEqual(latestObservedCommit(report, 7), { url: cutoff.url, committedAt: cutoff.date });
+  assert.equal(latestObservedCommit({ ...report, commits: [row(-7 * DAY - 1)] }, 7), null);
+  assert.equal(latestObservedCommit({ ...report, repo: 'fixture/b' }, 30), null);
+});
+
+test('comparison text preserves partial, unknown and unavailable observations with single-line release names', async () => {
+  const { projectComparisonText } = await import('../src/project-comparison.js');
+  const report = {
+    repo: 'fixture/a', branch: 'main', fetchedAt: new Date(now).toISOString(),
+    coverage: { commits: false, releases: false }, commits: [],
+    releases: [{ date: new Date(now - DAY).toISOString(), name: 'Preview\nInjected\u202e', url: 'https://github.com/fixture/a/releases/latest' }],
+    metrics: { 7: { commits: 0, contributors: 0, releases: 1 } }
+  };
+  const text = projectComparisonText({ now, projects: [{ report }, { repo: 'fixture/b', error: 'Skipped.' }] }, 7);
+  assert.match(text, /Partial collection/);
+  assert.match(text, /Commits · Unknown/);
+  assert.match(text, /Public releases · 1 observed/);
+  assert.match(text, /Daily commit rate · Unknown/);
+  assert.match(text, /Release type unknown · Preview Injected/);
+  assert.match(text, /GitHub release link unavailable/);
+  assert.doesNotMatch(text, /releases\/latest|\nInjected|\u202e/);
+  assert.match(text, /fixture\/b\nReport unavailable. Skipped/);
+  assert.equal(text.match(/Commits · /g).length, 1);
+});

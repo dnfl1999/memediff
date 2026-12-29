@@ -1,29 +1,16 @@
-import { DAY, inWindow, parseRepo } from './core.js';
-import { dailyRateLabel, hasActivityObservation, rollingActivity } from './activity-rate.js';
-import { observedCount, periodRange } from './period-evidence.js';
+import { DAY, parseRepo } from './core.js';
+import { periodRange } from './period-evidence.js';
+import { downloadBlob } from './download.js';
 import { formatDate } from './format.js';
 import { el, link } from './report-dom.js';
-import { compareProjects, latestObservedRelease } from './project-comparison.js';
+import { collectionWarning, compareProjects, latestObservedCommit, latestObservedRelease,
+  projectComparisonText, projectFigures, releaseType } from './project-comparison.js';
 import { sharedProjectComparison } from './share.js';
 import { readWatchlist } from './watchlist.js';
-
-const count = (value, complete) => observedCount(value > 0 || complete ? value : null, complete);
 
 function normalizedRepo(value) {
   try { return parseRepo(value); }
   catch { return null; }
-}
-
-function collectionWarning(result) {
-  const { report, rateLimit, collectionInterrupted } = result;
-  if (!report) return 'Report unavailable. ' + (rateLimit || result.error);
-  const missing = [];
-  if (!report.coverage.commits) missing.push('commits');
-  if (!report.coverage.releases) missing.push('public releases');
-  const reason = rateLimit || (collectionInterrupted ? 'Collection interrupted.' : '');
-  if (!missing.length && !reason && hasActivityObservation(report)) return '';
-  const state = hasActivityObservation(report) ? 'Partial collection.' : 'Activity unavailable.';
-  return [state, missing.length ? 'Incomplete: ' + missing.join(' and ') + '.' : '', reason].filter(Boolean).join(' ');
 }
 
 function releaseEvidence(report, days) {
@@ -36,7 +23,7 @@ function releaseEvidence(report, days) {
   }
   const { name, url, prerelease, publishedAt } = latest;
   const heading = el('div', null, 'release-heading');
-  const type = prerelease === null ? 'Release type unknown' : prerelease ? 'Pre-release' : 'Regular release';
+  const type = releaseType(prerelease);
   heading.append(el('strong', 'Latest observed release'), el('span', type, prerelease ? 'preview-type' : ''));
   const time = el('time', formatDate(publishedAt));
   time.dateTime = publishedAt;
@@ -60,26 +47,16 @@ function summaryCard(result, days, openReport) {
   if (warning) card.append(el('p', (result.report ? '' : 'Unknown · ') + warning, 'warning'));
   if (!result.report) return card;
   const { report } = result;
-  const metrics = report.metrics[days];
-  const rate = rollingActivity(report, days)?.rate ?? null;
-  const values = [
-    ['Commits', count(metrics.commits, report.coverage.commits)],
-    ['Public releases', count(metrics.releases, report.coverage.releases)],
-    ['Linked GitHub authors', count(metrics.contributors, report.coverage.commits)],
-    ['Daily commit rate', dailyRateLabel(rate)]
-  ];
   const stats = el('dl', null, 'project-stats');
-  for (const [label, value] of values) stats.append(el('dt', label), el('dd', value));
+  for (const [label, value] of projectFigures(report, days)) stats.append(el('dt', label), el('dd', value));
   const release = releaseEvidence(report, days);
+  const commit = latestObservedCommit(report, days);
   const detail = el('details', null, 'period-evidence');
-  const candidates = [
-    report.commits.find(row => inWindow(row.date, Date.parse(report.fetchedAt), days))?.url,
-    release.url,
-    ...report.evidence
-  ].filter(Boolean);
+  const candidates = [commit?.url, release.url, ...report.evidence].filter(Boolean);
   const sources = el('ul', null, 'source-list');
   for (const url of new Set(candidates)) {
     const item = el('li');
+    if (url === commit?.url) item.append('Latest observed commit · ' + commit.committedAt, el('br'));
     item.append(link(url, url));
     sources.append(item);
   }
@@ -167,6 +144,17 @@ export function bindProjectComparison(root, { acquire, openReport, record }) {
     const limit = applied.projects.find(row => row.report)?.report.coverage.maxReleases;
     if (limit) results.append(el('p', 'Up to ' + limit + ' releases per repository, including pre-releases. Select a release name to open it on GitHub.', 'small'));
     results.append(cards);
+    const snapshot = applied;
+    const download = el('button', 'Download comparison (TXT)');
+    download.type = 'button';
+    download.addEventListener('click', () => {
+      if (applied !== snapshot || days !== Number(duration.value)) return;
+      const date = new Date(snapshot.now).toISOString().slice(0, 10);
+      const text = projectComparisonText(snapshot, days);
+      downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }),
+        'memediff-projects-' + date + '-' + days + 'd.txt', { trackReport: false });
+    });
+    results.append(download);
   }
 
   form.addEventListener('submit', async event => {
