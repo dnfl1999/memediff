@@ -254,3 +254,38 @@ test('cancellation while reading the final release response rejects the report w
   assert.equal(controller.signal.aborted, true);
   assert.deepEqual(requests, ['/repos/a/b', '/repos/a/b/commits', '/repos/a/b/releases']);
 });
+
+test('a rejected release body distinguishes cancellation from unreadable JSON without extra requests', async () => {
+  for (const cancel of [true, false]) {
+    const controller = new AbortController();
+    const requests = [];
+    const fetcher = async input => {
+      const path = new URL(input).pathname;
+      requests.push(path);
+      if (path === '/repos/a/b') return response(info);
+      if (path === '/repos/a/b/commits') return response([commit]);
+      const releases = response([]);
+      releases.json = async () => {
+        if (cancel) {
+          controller.abort();
+          throw controller.signal.reason;
+        }
+        throw new SyntaxError('Invalid JSON');
+      };
+      return releases;
+    };
+    const report = fetchReport('a/b', '', { now, signal: controller.signal, fetcher });
+    if (cancel) {
+      await assert.rejects(report, {
+        message: 'The query was canceled or exceeded the 45-second timeout.'
+      });
+    } else {
+      const result = await report;
+      assert.equal(result.coverage.commits, true);
+      assert.equal(result.coverage.releases, false);
+      assert.deepEqual(result.commits.map(row => row.sha), [commit.sha]);
+      assert.ok(result.warnings.includes('GitHub returned an unreadable response.'));
+    }
+    assert.deepEqual(requests, ['/repos/a/b', '/repos/a/b/commits', '/repos/a/b/releases']);
+  }
+});
