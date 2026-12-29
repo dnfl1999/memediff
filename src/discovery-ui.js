@@ -1,3 +1,4 @@
+import { parseRepo } from './core.js';
 import { searchRepositories } from './discovery.js';
 import { el as node, link } from './report-dom.js';
 const $=id=>document.getElementById(id);
@@ -22,6 +23,7 @@ function cancelSearch() {
 }
 searchName.addEventListener('input', () => {
   cancelSearch();
+  searchSubmit.textContent = searchName.value.includes('/') ? 'Use repository' : 'Search GitHub';
   searchResults.replaceChildren();
   message('');
 });
@@ -93,6 +95,13 @@ if (documented) {
 $('repo-search').addEventListener('submit', async event => {
   event.preventDefault();
   if (activeSearch) return;
+  if (searchName.value.includes('/')) {
+    let repo;
+    try { repo = parseRepo(searchName.value); }
+    catch (error) { message(error.message, true); return; }
+    select(repo, '');
+    return;
+  }
   const controller = new AbortController();
   activeSearch = controller;
   searchSubmit.disabled = true;

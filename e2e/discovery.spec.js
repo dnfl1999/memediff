@@ -438,3 +438,38 @@ test('editing the analysis repository clears only the selection notice and keeps
   expect(searches).toBe(0);
   expect(api.requests).toEqual([]);
 });
+
+test('submitting a pasted repository in name search prepares a first analysis without searching', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  await open(page);
+  const name = page.getByLabel('GitHub project name');
+  const input = page.locator('#repo');
+  await input.fill('fixture/previous');
+  await page.locator('#token').evaluate((field, value) => { field.value = value; }, ca);
+  for (const invalid of ['https://github.com/fixture/project/issues/1', 'https://example.org/fixture/project', 'fixture/project.git.git']) {
+    await name.fill(invalid);
+    await name.press('Enter');
+    await expect(page.locator('#discovery-status')).toHaveClass(/error/);
+    await expect(input).toHaveValue('fixture/previous');
+    await expect(page.locator('#token')).toHaveValue(ca);
+  }
+  const long = 'fixture/' + 'a'.repeat(90);
+  await name.fill('https://github.com/' + long + '.git');
+  await page.locator('#search-submit').click();
+  await expect(input).toHaveValue(long);
+  await expect(page.locator('#token')).toHaveValue('');
+  await name.fill('Fixture/Project.GIT');
+  await name.press('Enter');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('fixture/project');
+  await expect(page.locator('#discovery-status')).toContainText('Selected fixture/project.');
+  await expect(page.locator('#report')).toBeHidden();
+  expect(api.requests).toEqual([]);
+  await input.press('Enter');
+  await expect(page.locator('#report')).toBeVisible();
+  await expect(page.locator('#analyze')).toBeEnabled();
+  expect(api.requests.map(value => new URL(value).pathname)).toEqual([
+    '/repos/fixture/project', '/repos/fixture/project/commits', '/repos/fixture/project/releases'
+  ]);
+});
