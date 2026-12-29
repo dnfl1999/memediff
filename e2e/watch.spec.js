@@ -482,3 +482,36 @@ test('a partial retry keeps the previous complete preview, and both copy indepen
   expect(await page.evaluate(saved)).toBe(before);
   expect(calls).toBe(9);
 });
+
+test('returning to Watch after a week flags the old preview without refreshing or changing the message', async ({ page }, info) => {
+  const start = Date.parse('2026-12-10T10:00:00Z');
+  await page.clock.setFixedTime(start);
+  const calls = [];
+  await page.route('https://api.github.com/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    calls.push(path);
+    return route.fulfill({ json: path.endsWith('/a/b') ? { full_name: 'a/b', private: false, default_branch: 'main' } : [] });
+  });
+  const watch = await openWatch(page, info, ['a/b']);
+  await watch.getByRole('checkbox', { name: 'a/b' }).check();
+  await watch.locator('#watch-preview').click();
+  const note = watch.locator('#watch-note');
+  await expect(note).toHaveText('Summary ready.');
+  const original = await watch.locator('#watch-message').inputValue();
+  const before = await page.evaluate(saved);
+  const week = 7 * 86400000;
+  await page.clock.setFixedTime(start + week);
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await expect(note).toHaveText('Summary ready.');
+  await page.clock.setFixedTime(start + week + 1);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(note).toContainText('over 7 days old');
+  await expect(watch.locator('#watch-message')).toHaveValue(original);
+  expect(await page.evaluate(saved)).toBe(before);
+  expect(calls).toHaveLength(3);
+  await watch.locator('#watch-language').selectOption('ko');
+  await expect(note).toContainText('over 7 days old');
+  await watch.locator('#watch-preview').click();
+  await expect(note).toHaveText('Summary ready.');
+  expect(calls).toHaveLength(6);
+});

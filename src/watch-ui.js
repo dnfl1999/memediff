@@ -1,6 +1,6 @@
 import { el, link } from './report-dom.js';
 import { savedWatchlistObservation } from './watchlist.js';
-import { MAX_WATCH, previewWatch, watchMessages, watchOutput } from './watch.js';
+import { MAX_WATCH, previewWatch, watchMessages, watchOutput, watchWindow } from './watch.js';
 
 const selectionKey = 'memediff:watch-selection:v1';
 const languageKey = 'memediff:watch-language:v1';
@@ -37,12 +37,21 @@ export function bindWatch(root, acquire) {
   const added = find('added');
   const choices = find('choices'), preview = find('preview'), cancel = find('cancel');
   const result = find('result'), note = find('note'), period = find('period');
+  const age = el('span', ' This preview is over 7 days old. Select Preview 7-day summary to check the latest week.', 'warning');
   const copy = find('copy'), message = find('message'), copyNote = find('copy-note');
   const selected = () => Array.from(choices.querySelectorAll(':checked'), input => input.value);
   const pick = find('pick'), history = find('history');
   const language = find('language'), part = find('part'), inspect = find('inspect');
   let identities = new Map(), controller, complete, latest, displayed;
   let parts = [];
+  function refreshAge() {
+    if (displayed && !result.hidden && displayed.observedAt < watchWindow().start) {
+      if (!age.isConnected) note.append(age);
+    } else age.remove();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAge(); });
+  window.addEventListener('pageshow', refreshAge);
+  root.closest('details').addEventListener('toggle', refreshAge);
   try { if (localStorage.getItem(languageKey) === 'ko') language.value = 'ko'; } catch { /* session only */ }
   function toggle(button, panel, open) {
     button.setAttribute('aria-expanded', String(open));
@@ -139,6 +148,7 @@ export function bindWatch(root, acquire) {
     result.hidden = false;
     note.textContent = previous ? 'Showing an earlier complete preview.' : data.complete ? 'Summary ready.' :
       'Some activity could not be confirmed. + means at least this many.';
+    refreshAge();
     if (focus) period.focus();
   }
   cancel.addEventListener('click', () => controller?.abort());
@@ -154,15 +164,17 @@ export function bindWatch(root, acquire) {
     updateControls();
     note.textContent = 'Checking GitHub…';
     try {
-      const data = await previewWatch(selected(), { identities, signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]) });
+      const range = watchWindow();
+      const data = await previewWatch(selected(), { window: range, identities, signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]) });
       if (signal.aborted) {
         result.hidden = !latest;
         note.textContent = 'Preview canceled.';
+        refreshAge();
         return;
       }
-      latest = data;
-      if (data.complete) complete = data;
-      show(data);
+      latest = { ...data, observedAt: range.end };
+      if (data.complete) complete = latest;
+      show(latest);
     } catch (error) {
       note.textContent = error.message;
     } finally {
@@ -173,6 +185,7 @@ export function bindWatch(root, acquire) {
   });
 
   copy.addEventListener('click', async () => {
+    refreshAge();
     const text = message.value;
     copy.disabled = true;
     try {
