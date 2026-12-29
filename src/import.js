@@ -22,8 +22,11 @@ function url(value, host, prefix) {
   if (u.protocol !== 'https:' || u.hostname !== host || u.port || u.username || u.password || !u.pathname.toLowerCase().startsWith(prefix.toLowerCase())) fail('Invalid or unrelated evidence URL.');
 }
 export function validateImport(data, current) {
-  if (data?.format === periodExportFormat) fail('This file is a Period Comparison export. Choose a MemeDiff schema 1 report to import a baseline.');
-  if (data?.format === savedFilesExportFormat) fail('This file is a Saved Files Comparison export. Choose a MemeDiff schema 1 report to import a baseline.');
+  return validateSnapshot(data, { current });
+}
+function validateSnapshot(data, baseline) {
+  if (data?.format === periodExportFormat) fail('This file is a Period Comparison export. Use Open Saved Comparison. Choose a MemeDiff schema 1 report to import a baseline.');
+  if (data?.format === savedFilesExportFormat) fail('This file is a Saved Files Comparison export. Use Open Saved Files Comparison. Choose a MemeDiff schema 1 report to import a baseline.');
   shape(data, ['schema','source','repo','token','branch','fetchedAt','since','description','fork','parent','archived','commits','releases','metrics','coverage','remaining','evidence','warnings','methodology'], ['comparison','selectedDays','baselineOrigin']);
   if (data.schema !== 1) fail('Unsupported schema. Choose a MemeDiff schema 1 JSON report.');
   if (data.source !== 'github-live') fail('Unsupported source. Expected github-live. This label does not authenticate a file.');
@@ -32,10 +35,13 @@ export function validateImport(data, current) {
   text(data.token, 44, 'token CA');
   if (parseToken(data.token) !== data.token) fail('Invalid token CA.');
   if (data.branch !== null && !isGitBranch(data.branch)) fail('Invalid branch.');
-  if (!current || current.source !== 'github-live') fail('Load a current live GitHub report first.');
-  for (const [key, label] of [['repo','repository'],['token','token CA'],['branch','branch']]) if (data[key] !== current[key]) fail(`Different ${label}. Import must match the current report exactly, including an empty CA.`);
+  if (baseline) {
+    const { current } = baseline;
+    if (!current || current.source !== 'github-live') fail('Load a current live GitHub report first.');
+    for (const [key, label] of [['repo','repository'],['token','token CA'],['branch','branch']]) if (data[key] !== current[key]) fail(`Different ${label}. Import must match the current report exactly, including an empty CA.`);
+  }
   const observed = date(data.fetchedAt), since = date(data.since);
-  if (observed > date(current.fetchedAt)) fail('The previous report is newer than the current observation. Run a new live query first.');
+  if (baseline && observed > date(baseline.current.fetchedAt)) fail('The previous report is newer than the current observation. Run a new live query first.');
   if (observed - since !== 30 * DAY) fail('Invalid date range: the report must cover a 30-day collection window.');
   for (const k of ['fork','archived']) if (typeof data[k] !== 'boolean') fail(`Invalid ${k}.`);
   if (data.parent !== null) { text(data.parent, 140, 'parent repository'); parseRepo(data.parent); }
@@ -77,12 +83,17 @@ export function validateImport(data, current) {
   const { comparison, selectedDays, baselineOrigin, ...snapshot } = data;
   return snapshot;
 }
-export function parseImport(raw, current) {
+function parseReportJSON(raw) {
   if (typeof raw !== 'string' || new TextEncoder().encode(raw).byteLength > MAX_IMPORT_BYTES) fail('File exceeds the 2 MiB limit.');
-  let data;
-  try { data = parseUntrustedJSON(raw); }
+  try { return parseUntrustedJSON(raw); }
   catch { fail('Invalid JSON or unsafe structure. Choose an unmodified MemeDiff export.'); }
-  return validateImport(data, current);
+}
+export function parseImport(raw, current) {
+  return validateImport(parseReportJSON(raw), current);
+}
+export async function readSavedSnapshot(file) {
+  const data = parseReportJSON(await readLocalJSONText(file, MAX_IMPORT_BYTES));
+  return { snapshot: validateSnapshot(data), selectedDays: data.selectedDays };
 }
 export async function readImportFile(file, current) {
   return parseImport(await readLocalJSONText(file, MAX_IMPORT_BYTES), current);

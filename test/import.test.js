@@ -68,3 +68,34 @@ test('release URLs retain GitHub repository casing while dates, IDs and counts a
   assert.equal(parseImport(JSON.stringify(x),current).releases.length,1);
   for(const change of [{id:-1},{prerelease:'false'},{date:'2020-01-01T00:00:00Z'},{url:'https://github.com/other/project/releases/tag/v1'}]){const broken=structuredClone(x);Object.assign(broken.releases[0],change);assert.throws(()=>parseImport(JSON.stringify(broken),current));}
 });
+
+test('offline preview validates all public schema 1 examples without granting baseline import', async () => {
+  const { readSavedSnapshot } = await import('../src/import.js');
+  for (const name of ['dnfl1999-memediff', 'vitejs-vite', 'octocat-hello-world']) {
+    const bytes = await readFile(new URL('../assets/examples/' + name + '.json', import.meta.url));
+    const file = new File([bytes], name + '.json');
+    const { snapshot, selectedDays } = await readSavedSnapshot(file);
+    const data = JSON.parse(bytes);
+    assert.equal(snapshot.repo, data.repo);
+    assert.equal(selectedDays, data.selectedDays);
+    assert.deepEqual(snapshot.metrics, data.metrics);
+    assert.equal(snapshot.comparison, undefined);
+    assert.equal(snapshot.baselineOrigin, undefined);
+    await assert.rejects(readImportFile(file), /current live/);
+  }
+});
+
+test('offline preview refuses damaged snapshots, other formats and oversized files', async () => {
+  const { readSavedSnapshot } = await import('../src/import.js');
+  const read = data => readSavedSnapshot(new File([JSON.stringify(data)], 'local.json'));
+  const damaged = copy();
+  damaged.commits[0].url = 'https://github.com/other/project/commit/' + damaged.commits[0].sha;
+  await assert.rejects(read(damaged), /evidence URL/);
+  const changed = copy();
+  changed.metrics[7].commits++;
+  await assert.rejects(read(changed), /metrics/);
+  await assert.rejects(read({ ...copy(), selectedDays: 14 }), /selected window/);
+  await assert.rejects(read({ format: 'memediff-period-comparison' }), /Open Saved Comparison/);
+  await assert.rejects(read({ format: 'memediff-saved-files-comparison' }), /Open Saved Files Comparison/);
+  await assert.rejects(readSavedSnapshot({ name: 'large.json', size: MAX_IMPORT_BYTES + 1, text: () => assert.fail() }), /2 MiB/);
+});

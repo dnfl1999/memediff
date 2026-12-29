@@ -72,7 +72,7 @@ function restoreEvidence(section, kind, originals, files) {
 }
 
 function validateSavedFilesReport(data) {
-  if (data?.schema === 1) fail('Choose a Saved Files Comparison JSON. Snapshots open in Import Previous Report.');
+  if (data?.schema === 1) fail('Choose a Saved Files Comparison JSON. Use Open Saved Report for a snapshot or Import Previous Report to compare a baseline.');
   if (data?.format === periodExportFormat) fail('Choose a Saved Files Comparison JSON. Open an individual Period Comparison with Open Saved Comparison.');
   if (data?.format !== savedFilesExportFormat) fail('Choose a MemeDiff Saved Files Comparison JSON.');
   if (data.version !== 1) fail('Unsupported Saved Files Comparison version. Choose a version 1 JSON.');

@@ -22,6 +22,7 @@
   <script type="module" src="./src/token-ui.js"></script>
   <script type="module" src="./src/share-ui.js"></script>
   <script type="module" src="./src/saved-comparison-ui.js"></script>
+  <script type="module" src="./src/saved-snapshot-ui.js"></script>
   <script type="module" src="./src/compare-saved-files-ui.js"></script>
   <script type="module" src="./src/saved-files-viewer-ui.js"></script>
 </head>
@@ -358,13 +359,24 @@
     <section id="token-result" class="panel token-result" hidden aria-labelledby="token-result-title"><div class="eyebrow">TOKEN INFORMATION / SEPARATE FROM DEVELOPMENT</div><h2 id="token-result-title">Token observation</h2><p id="observed-ca" class="break"></p><div id="market-status" role="status"></div><div id="market-metrics" class="market-metrics"></div><div id="market-source"></div><div id="association" class="association"></div><p class="small">Market data is an observation, not a safety assessment. A missing GitHub link does not establish whether a token is safe. Names and tickers can be copied.</p></section>
     <details id="saved-tools" class="panel saved-tools">
       <summary>Saved Reports</summary>
+      <p class="small">For a JSON file downloaded from an analysis, use Open Saved Report. Files stay on this device.</p>
       <div class="actions">
+        <button id="saved-snapshot-open" type="button" aria-controls="saved-snapshot">Open Saved Report</button>
+        <input id="saved-snapshot-file" type="file" aria-label="Saved GitHub report JSON" accept=".json,application/json" hidden>
         <button id="saved-comparison-open" type="button" aria-controls="saved-comparison">Open Saved Comparison</button>
         <button id="compare-saved-open" type="button" aria-controls="compare-saved-files">Compare Two Saved Files</button>
         <button id="saved-files-viewer-open" type="button" aria-controls="saved-files-viewer">Open Saved Files Comparison</button>
         <input id="saved-comparison-file" type="file" aria-label="Saved Period Comparison JSON" accept=".json,application/json" hidden>
       </div>
     </details>
+    <section id="saved-snapshot" class="panel period-comparison" aria-labelledby="saved-snapshot-title" hidden>
+      <div class="section-head">
+        <h2 id="saved-snapshot-title" tabindex="-1">Saved GitHub report</h2>
+        <button id="saved-snapshot-close" type="button">Close preview</button>
+      </div>
+      <p id="saved-snapshot-status" class="small" role="status"></p>
+      <div id="saved-snapshot-content"></div>
+    </section>
     <section id="saved-comparison" class="panel period-comparison" aria-labelledby="saved-comparison-title" hidden>
       <div class="section-head">
         <h2 id="saved-comparison-title" tabindex="-1">Saved Period Comparison</h2>
