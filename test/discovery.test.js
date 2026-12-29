@@ -20,6 +20,23 @@ test('search rate limits, malformed data and network failures are explicit',asyn
  await assert.rejects(searchRepositories('test',{fetcher:async()=>response({})}),/unexpected/);
  await assert.rejects(searchRepositories('test',{fetcher:async()=>{throw Error('network');}}),/network/);
 });
+test('a search timeout during JSON decoding takes precedence over late results and read errors', async () => {
+  for (const failedRead of [false, true]) {
+    const controller = new AbortController();
+    const result = response({});
+    result.json = async () => {
+      controller.abort();
+      if (failedRead) throw controller.signal.reason;
+      return { items: [{ full_name: 'fixture/late', private: false }] };
+    };
+    await assert.rejects(searchRepositories('late', {
+      fetcher: async () => result, signal: controller.signal
+    }), /Search timed out or was canceled/);
+  }
+  await assert.rejects(searchRepositories('invalid', {
+    fetcher: async () => new Response('broken')
+  }), /unreadable data/);
+});
 test('Forks index requires exact mint and explicit repo, rejects ambiguity and guesses',()=>{
  const entry={mint:ca,repo:'dnfl1999/memediff'};
  const index=createForksIndex({ok:true,tokens:[entry,{mint:'invalid',repo:'a/b'},{mint:'11111111111111111111111111111111',name:'MemeDiff'}]},{ok:true,tokens:[entry]},time);

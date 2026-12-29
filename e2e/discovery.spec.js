@@ -231,6 +231,62 @@ test('name search supports keyboard selection, safe text and existing analysis',
  await page.locator('#analyze').click();await expect(page.locator('#report')).toBeVisible();expect(searches).toBe(1);await page.screenshot({path:info.outputPath('discovery.png'),fullPage:true});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+test('canceling a queued analysis immediately restores the previous report while name search continues', async ({ page }, info) => {
+  if (info.project.name === 'mobile') await page.setViewportSize({ width: 360, height: 800 });
+  const api = await mockGitHub(page);
+  const search = Promise.withResolvers();
+  await page.route('https://api.github.com/search/**', route => search.resolve(route));
+  await open(page);
+  await analyze(page);
+  await page.locator('#search-name').fill('other');
+  await page.locator('#search-name').press('Enter');
+  const route = await search.promise;
+  try {
+    await page.locator('#repo').fill('fixture/other');
+    await page.locator('#analyze').click();
+    await page.locator('#cancel').click();
+    await expect(page.locator('#status')).toHaveAttribute('data-query-state', 'canceled');
+    await expect(page.locator('#analyze')).toBeEnabled();
+    await expect(page.locator('#search-submit')).toBeDisabled();
+    await expect(page.locator('#report-result-status')).toHaveText('Previous result — fixture/project');
+  } finally {
+    await route.fulfill({ json: { items: [{ full_name: 'fixture/other', private: false }] } });
+  }
+  await expect(page.locator('#discovery-results')).toContainText('fixture/other');
+  await expect(page.locator('#status')).toHaveAttribute('data-query-state', 'canceled');
+  expect(api.requests).toHaveLength(3);
+});
+
+test('a timed-out search discards a late JSON body and supports a fresh search', async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (url, options) => {
+      if (!String(url).startsWith('https://api.github.com/search/')) return original(url, options);
+      const result = Response.json({ items: [{ full_name: 'fixture/fresh', private: false }] });
+      if (!window.finishBody) {
+        result.json = () => new Promise(resolve => {
+          window.finishBody = () => resolve({ items: [{ full_name: 'fixture/late', private: false }] });
+        });
+      }
+      return result;
+    };
+  });
+  const query = page.locator('#search-name');
+  await query.fill('late');
+  await query.press('Enter');
+  await page.waitForFunction(() => Boolean(window.finishBody));
+  await page.clock.fastForward(15_001);
+  await page.evaluate(() => window.finishBody());
+  await expect(page.locator('#discovery-status')).toHaveText('Search timed out or was canceled.');
+  await expect(page.locator('#discovery-results')).toBeEmpty();
+  await expect(page.locator('#search-submit')).toBeEnabled();
+  await query.fill('fresh');
+  await query.press('Enter');
+  await expect(page.locator('#discovery-results')).toContainText('fixture/fresh');
+});
+
 test('search empty results and API rate limit provide recovery without retry',async({page,diagnostics})=>{
  let count=0;diagnostics.expectedStatuses=[429];await page.route('https://api.github.com/search/**',r=>{count++;return count===1?r.fulfill({json:{items:[]}}):r.fulfill({status:429,headers:{'retry-after':'60','access-control-expose-headers':'retry-after'},json:{}});});await open(page);await page.locator('#search-name').fill('unknown');await page.locator('#search-submit').click();await expect(page.locator('#discovery-status')).toContainText('No public repository matches');await page.locator('#search-submit').click();await expect(page.locator('#discovery-status')).toContainText('Retry after 60 seconds');expect(count).toBe(2);await expect(page.locator('#search-submit')).toBeEnabled();
 });

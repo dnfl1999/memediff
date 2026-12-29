@@ -289,3 +289,36 @@ test('a rejected release body distinguishes cancellation from unreadable JSON wi
     assert.deepEqual(requests, ['/repos/a/b', '/repos/a/b/commits', '/repos/a/b/releases']);
   }
 });
+
+for (const [status, body] of [
+  [403, { message: 'API rate limit exceeded.' }],
+  [409, { message: 'Git Repository is empty.' }],
+  [422, { message: 'The request is taking too long to process.' }],
+  [200, null]
+]) {
+  test(`canceling a ${status} commit body stops the report before retry, fallback or release lookup`, async () => {
+    const controller = new AbortController();
+    const paths = [], pauses = [];
+    const fetcher = async url => {
+      const path = new URL(url).pathname;
+      paths.push(path);
+      if (path === '/repos/a/b') return response(info);
+      const reply = response(body, status, status === 409 ? { 'x-ratelimit-remaining': '0' } : {});
+      reply.json = async () => {
+        controller.abort();
+        if (!body) throw controller.signal.reason;
+        return body;
+      };
+      return reply;
+    };
+    await assert.rejects(fetchReport('a/b', '', {
+      now, fetcher, signal: controller.signal, onRateLimit: (_, reason) => pauses.push(reason)
+    }), /canceled or exceeded/);
+    assert.deepEqual(paths, ['/repos/a/b', '/repos/a/b/commits']);
+    if (status === 403 || status === 409) {
+      assert.deepEqual(pauses, ['rate-limit']);
+      await assert.rejects(fetchReport('a/b', '', { now, fetcher }), /quota exhausted|rate limit/);
+      assert.equal(paths.length, 2);
+    }
+  });
+}

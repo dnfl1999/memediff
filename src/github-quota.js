@@ -49,6 +49,19 @@ async function githubPause(response, quota, now) {
   return { until, reason, message: `${message} ${guidance}` };
 }
 
+function waitForTurn(previous, signal) {
+  if (!previous || !signal) return previous;
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const cancel = () => reject(signal.reason);
+    signal.addEventListener('abort', cancel, { once: true });
+    previous.then(() => {
+      signal.removeEventListener('abort', cancel);
+      resolve();
+    });
+  });
+}
+
 export async function requestGitHub(fetcher, url, { signal, beforeRequest } = {}) {
   // Search and reports share an anonymous request queue and cooldown in this page.
   if (!requestState.has(fetcher)) requestState.set(fetcher, { pending: null, pause: null });
@@ -57,7 +70,7 @@ export async function requestGitHub(fetcher, url, { signal, beforeRequest } = {}
   let finish;
   state.pending = new Promise(resolve => { finish = resolve; });
   try {
-    await previous;
+    await waitForTurn(previous, signal);
     signal?.throwIfAborted();
     if (state.pause && Date.now() < state.pause.until) return { pause: state.pause.message, pauseReason: state.pause.reason, pauseUntil: state.pause.until };
     beforeRequest?.();
@@ -68,6 +81,8 @@ export async function requestGitHub(fetcher, url, { signal, beforeRequest } = {}
     state.pause = await githubPause(response, quota, now);
     return { response, quota, pause: state.pause?.message, pauseReason: state.pause?.reason, pauseUntil: state.pause?.until };
   } finally {
-    finish();
+    // A canceled waiter can return early, but its successors must still wait for
+    // the in-flight response and any cooldown it sets.
+    finish(previous);
   }
 }

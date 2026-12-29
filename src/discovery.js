@@ -5,15 +5,18 @@ export async function searchRepositories(input, { fetcher = fetch, signal } = {}
   const query = String(input).trim();
   if (!/^[\p{L}\p{N}_. -]{2,80}$/u.test(query)) throw new Error('Enter 2–80 letters, numbers, spaces, dots, hyphens or underscores. Use the repository field for a URL.');
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(query + ' in:name is:public')}&per_page=10`;
+  const canceled = 'Search timed out or was canceled.';
   let result;
   try { result = await requestGitHub(fetcher, url, { signal }); }
-  catch { throw new Error(signal?.aborted ? 'Search timed out or was canceled.' : 'Could not reach GitHub search. Check your network connection.'); }
+  catch { throw new Error(signal?.aborted ? canceled : 'Could not reach GitHub search. Check your network connection.'); }
   const { response, pause } = result;
+  if (signal?.aborted) throw new Error(canceled);
   if (!response?.ok && pause) throw new Error(pause);
   if (!response.ok) throw new Error(`GitHub search failed (${response.status}). Try a repository URL directly.`);
-  let data;
-  try { data = await response.json(); } catch { throw new Error('GitHub search returned unreadable data.'); }
-  if (!Array.isArray(data.items)) throw new Error('GitHub search returned an unexpected response.');
+  const data = await response.json().catch(() => undefined);
+  if (signal?.aborted) throw new Error(canceled);
+  if (data === undefined) throw new Error('GitHub search returned unreadable data.');
+  if (!Array.isArray(data?.items)) throw new Error('GitHub search returned an unexpected response.');
   const items = [];
   for (const item of data.items.slice(0,10)) {
     if (item.private !== false || typeof item.full_name !== 'string') continue;

@@ -56,6 +56,29 @@ test('a search throttle stops a queued report and uses the later server retry ti
   assert.deepEqual(calls, ['/search/repositories', '/repos/fixture/quota', '/repos/fixture/quota/commits', '/repos/fixture/quota/releases']);
 });
 
+test('a canceled queued analysis settles immediately without letting later searches bypass the active request', async () => {
+  const controller = new AbortController();
+  const pending = Promise.withResolvers();
+  const calls = [];
+  const fetcher = async url => {
+    calls.push(new URL(url).pathname);
+    return pending.promise;
+  };
+  const first = assert.rejects(searchRepositories('first', { fetcher }), /429/);
+  const canceled = assert.rejects(fetchReport('fixture/quota', '', {
+    now, signal: controller.signal, fetcher
+  }), /canceled or exceeded/);
+  const last = assert.rejects(searchRepositories('last', { fetcher }), /429/);
+  controller.abort();
+  const settled = await Promise.race([canceled.then(() => true), new Promise(resolve => setImmediate(resolve, false))]);
+  const callsWhileWaiting = [...calls];
+  pending.resolve(json({}, 429, { 'retry-after': '60' }));
+  await Promise.all([first, canceled, last]);
+  assert.equal(settled, true);
+  assert.deepEqual(callsWhileWaiting, ['/search/repositories']);
+  assert.deepEqual(calls, callsWhileWaiting);
+});
+
 test('an authentication block stops the remaining report collection and subsequent searches', async () => {
   const calls = [];
   const fetcher = async input => {

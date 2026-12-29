@@ -33,6 +33,18 @@ async function collect(repoInput, tokenInput, { fetcher = fetch, now = Date.now(
   if (!Number.isSafeInteger(now) || now < 30 * DAY || now > MAX_GIT_TIME) throw new Error('The observation dates fall outside the range supported by the GitHub commits API.');
   const evidence = [], warnings = [];
   let remaining = null, commitRetryUsed = false, limitError = null;
+  function checkCanceled() {
+    if (signal?.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.');
+  }
+  async function readBody(response) {
+    let data;
+    try { data = await response.json(); }
+    catch {
+      if (response.ok && !signal?.aborted) throw new Error('GitHub returned an unreadable response.');
+    }
+    checkCanceled();
+    return data;
+  }
   function markLimited(message, reason, until) {
     limitError = new Error(message);
     onRateLimit?.(message, reason, until);
@@ -45,20 +57,24 @@ async function collect(repoInput, tokenInput, { fetcher = fetch, now = Date.now(
     try {
       result = await requestGitHub(fetcher, url, { signal, beforeRequest: () => { if (!retrying) evidence.push(url); } });
     }
-    catch (e) { if (signal?.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.'); throw new Error('Could not connect to GitHub. Check your network connection.'); }
+    catch {
+      checkCanceled();
+      throw new Error('Could not connect to GitHub. Check your network connection.');
+    }
     const { response: r, quota, pause, pauseReason } = result;
     if (quota && quota.remaining !== null) remaining = String(quota.remaining);
     if (pause) markLimited(pause, pauseReason, result.pauseUntil);
+    checkCanceled();
     if (!r) throw limitError;
     if (!r.ok) {
       if (r.status === 404) throw new Error('Public repository not found (404). Check the address and whether the repository is public.');
       if (r.status === 409 && isCommitList) {
-        const body = await r.json().catch(() => null);
+        const body = await readBody(r);
         if (/^Git Repository is empty\.?$/i.test(body?.message ?? '')) return { emptyRepository: true };
       }
       if (limitError) throw limitError;
       if (r.status === 422) {
-        const body = await r.json().catch(() => null);
+        const body = await readBody(r);
         if (isCommitList && isCommitProcessingTimeout(body?.message)) {
           if (!commitRetryUsed && !signal?.aborted && remaining !== '0' && !r.headers.get('retry-after')) {
             commitRetryUsed = true;
@@ -72,12 +88,7 @@ async function collect(repoInput, tokenInput, { fetcher = fetch, now = Date.now(
       }
       throw new Error(`GitHub response error (${r.status}). Please try again later.`);
     }
-    let data;
-    try { data = await r.json(); }
-    catch {
-      if (!signal?.aborted) throw new Error('GitHub returned an unreadable response.');
-    }
-    if (signal?.aborted) throw new Error('The query was canceled or exceeded the 45-second timeout.');
+    const data = await readBody(r);
     return { data, next: /rel="next"/.test(r.headers.get('link') || '') };
   }
   let cache = null;
