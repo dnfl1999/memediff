@@ -2,7 +2,15 @@ import { searchRepositories } from './discovery.js';
 import { el as node, link } from './report-dom.js';
 const $=id=>document.getElementById(id);
 let activeSearch;
-function message(text,error=false){$('discovery-status').textContent=text;$('discovery-status').classList.toggle('error',error);}
+let showingSelection = false;
+function message(text, error = false) {
+  showingSelection = false;
+  $('discovery-status').textContent = text;
+  $('discovery-status').classList.toggle('error', error);
+}
+$('repo').addEventListener('input', () => {
+  if (showingSelection) message('');
+});
 const repositorySearch = $('repository-search');
 const searchName = $('search-name');
 const searchSubmit = $('search-submit');
@@ -36,6 +44,7 @@ function select(repo,token){
   input.dispatchEvent(new Event('input', { bubbles: true }));
   input.focus();
   message(`Selected ${repo}. Review the repository, then select Analyze GitHub.`);
+  showingSelection = true;
 }
 const documented = $('documented-repositories');
 function watchButton(repo) {
